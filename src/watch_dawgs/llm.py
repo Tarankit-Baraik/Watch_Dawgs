@@ -16,7 +16,9 @@ from datetime import UTC, datetime
 from . import feeds
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-DEFAULT_MODEL = "gemini-2.5-flash"  # check AI Studio for the current free-tier model; override with GEMINI_MODEL
+# Checked 2026-11-28: gemini-2.5-flash is retired for new users (HTTP 404); 3.5-flash answered in 2.4 s,
+# 3.8-flash timed out at 90 s, flash-latest returned 503. Override with GEMINI_MODEL.
+DEFAULT_MODEL = "gemini-3.5-flash"
 
 
 class LlmUnavailable(Exception):

@@ -206,6 +206,24 @@ def group_hits(hits: list[Hit], version_key) -> list[Group]:
     return sorted(groups, key=lambda g: g.key)
 
 
+def range_versions(record: dict, ecosystem: str, name: str) -> list[str]:
+    """Every version a record's ranges name for this package (introduced/fixed/last_affected/limit)."""
+    norm = normalize_name(ecosystem, name)
+    return sorted(
+        {
+            v
+            for aff in record.get("affected") or []
+            if (aff.get("package") or {}).get("ecosystem") == ecosystem
+            and normalize_name(ecosystem, (aff.get("package") or {}).get("name", "")) == norm
+            for rng in aff.get("ranges") or []
+            if rng.get("type") != "GIT"
+            for event in rng.get("events") or []
+            for v in event.values()
+            if isinstance(v, str) and v not in ("0", "*")
+        }
+    )
+
+
 def severity_inputs(group: Group) -> tuple[list[str], list[str]]:
     """CVSS v3 vectors and GHSA severity labels carried by the group's OSV records."""
     vectors = [

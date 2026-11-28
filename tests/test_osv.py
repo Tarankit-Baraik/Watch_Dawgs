@@ -124,3 +124,21 @@ def test_from_zips_filters_and_quarantines(tmp_path):
     assert [r["id"] for r in idx.records("PyPI", "pkg")] == ["GHSA-1"]
     assert idx.records("PyPI", "unwanted") == []
     assert len(idx.quarantined) == 2
+
+
+def test_range_versions_lists_every_bound_for_the_package():
+    from watch_dawgs.osv import range_versions
+
+    r = rec(
+        "GHSA-36p3-wjmg-h94x",
+        "org.springframework:spring-beans",
+        [{"introduced": "0"}, {"fixed": "5.2.20"}, {"introduced": "5.3.0"}, {"fixed": "5.3.18"}],
+        eco="Maven",
+    )
+    r["affected"].append(
+        {
+            "package": {"ecosystem": "Maven", "name": "other:pkg"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "9.9"}]}],
+        }
+    )
+    assert range_versions(r, "Maven", "org.springframework:spring-beans") == ["5.2.20", "5.3.0", "5.3.18"]

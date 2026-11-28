@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 from . import feeds
-from .osv import OsvIndex, match, normalize_name, severity_inputs
+from .osv import OsvIndex, match, normalize_name, range_versions, severity_inputs
 from .planner import plan_upgrades
 from .scoring import load_policy, resolve_cvss, score
 
@@ -78,6 +78,7 @@ def run_scan(components, index: OsvIndex, kev: dict, epss: dict, policy: dict, n
                             "introduced": h.introduced,
                             "fixed": h.fixed,
                             "last_affected": h.last_affected,
+                            "events": range_versions(h.record, c.ecosystem, c.name),
                         }
                         for h in g.hits
                     ],

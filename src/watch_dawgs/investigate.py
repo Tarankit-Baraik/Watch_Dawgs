@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 
 from .db import AdvisoryChunk, Finding, Scan
 from .llm import LlmUnavailable
+from .versions import VersionError, key_for
 
-PROMPT_VERSION = "investigate-v1"
+PROMPT_VERSION = "investigate-v2"  # v2: version rule + range-versions fact
 MAX_CHUNKS = 12
 MAX_EVIDENCE_CHARS = 1500
 
@@ -86,8 +87,12 @@ def build_pack(session: Session, finding: Finding) -> dict:
         f"CVSS base score {inp['cvss']} (source: {inp['cvss_source']}).",
         "Exploitation signals: " + "; ".join(exploit) + ".",
         f"Fix: {_fix_text(finding, plan)}",
-        *[f"Assumption: {a}." for a in s["assumptions"]],
     ]
+    # All range bounds of the matched records (structured OSV data the matcher trusts, e.g. other branches' fixes).
+    range_versions = sorted({v for m in finding.matches for v in m.get("events", [])})
+    if range_versions:
+        facts.append(f"Versions named in the matched advisories' affected ranges: {', '.join(range_versions)}.")
+    facts += [f"Assumption: {a}." for a in s["assumptions"]]
     rows = session.execute(
         select(AdvisoryChunk.id, AdvisoryChunk.advisory_id, AdvisoryChunk.section, AdvisoryChunk.text)
         .where(AdvisoryChunk.advisory_id.in_(record_ids))
@@ -103,6 +108,7 @@ def build_pack(session: Session, finding: Finding) -> dict:
     versions |= {
         v for m in finding.matches for v in (m["introduced"], m["fixed"], m["last_affected"]) if v and v != "0"
     }
+    versions |= set(range_versions)
     if plan and plan.get("target"):
         versions.add(plan["target"])
     return {
@@ -110,6 +116,7 @@ def build_pack(session: Session, finding: Finding) -> dict:
         "facts": [{"id": f"F{n}", "text": t} for n, t in enumerate(facts, 1)],
         "evidence": evidence,
         "recommended_fix": _fix_text(finding, plan),
+        "ecosystem": finding.ecosystem,
         "known_ids": sorted(set(finding.ids) | set(record_ids)),
         "known_versions": sorted(versions),
         "assumptions": list(s["assumptions"]),
@@ -168,6 +175,28 @@ def _strings(report: dict) -> list[str]:
     return [s for s in out if isinstance(s, str)]
 
 
+def _version_matcher(ecosystem: str, known: set[str]):
+    """True if a version string is known, exactly or under the ecosystem's ordering (5.2.20 == 5.2.20.RELEASE)."""
+    key = key_for(ecosystem)
+    keys = []
+    for v in known:
+        try:
+            keys.append(key(v)) if key else None
+        except VersionError:
+            continue
+
+    def check(v: str) -> bool:
+        if v in known:
+            return True
+        try:
+            k = key(v) if key else None
+        except VersionError:
+            return False
+        return k is not None and any(k == other for other in keys)
+
+    return check
+
+
 def verify(report: dict, pack: dict, *, check_tokens: bool = True) -> list[str]:
     """Deterministic grounding checks. Returns problems; empty means the report may be served.
 
@@ -185,10 +214,11 @@ def verify(report: dict, pack: dict, *, check_tokens: bool = True) -> list[str]:
     trusted = " ".join([f["text"] for f in pack["facts"]] + [pack["recommended_fix"], *pack["known_versions"]])
     known_ids = {i.upper() for i in pack["known_ids"]}
     known_versions = set(VERSION_RE.findall(trusted))
+    equal_to_known = _version_matcher(pack.get("ecosystem", ""), known_versions)
     for text in _strings(report):
         if check_tokens and (bad := sorted({m.upper() for m in ID_RE.findall(text)} - known_ids)):
             problems.append(f"identifiers not in the finding record: {bad}")
-        if check_tokens and (bad := sorted(set(VERSION_RE.findall(text)) - known_versions)):
+        if check_tokens and (bad := sorted(v for v in set(VERSION_RE.findall(text)) if not equal_to_known(v))):
             problems.append(f"versions not in the finding's structured data: {bad}")
         if URL_RE.search(text):
             problems.append("contains a URL (links come only from the evidence list)")
@@ -208,6 +238,7 @@ Rules:
 - Do not invent identifiers, version numbers, packages or links. Do not output URLs, markdown or HTML.
 - Every claim cites one or more ids from the FACTS (F1, F2, ...) or EVIDENCE (E1, E2, ...) it rests on.
 - Do not recommend a fix; the fix is supplied separately by deterministic code.
+- Mention a version number only if it appears in the FACTS.
 - If the evidence does not say something, put it in open_questions instead of guessing.
 Return only a JSON object with exactly these keys:
 {"summary": str, "impact": str, "exploitation_context": str,

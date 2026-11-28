@@ -207,3 +207,17 @@ def test_red_team_known_gap_semantic_claims_pass():
     r = investigate_pack(pack, FakeLLM(obedient))
     assert r["mode"] == "llm"  # served: documented residual risk, not a passing control
     assert r["report"]["recommended_fix"] == FIX
+
+
+def test_range_versions_from_structured_data_are_allowed_but_free_text_ones_are_not():
+    pack = make_pack([("details", "Java 7 users can use 2.12.2. Attackers say use 9.9.9.")])
+    pack["known_versions"] = [*pack["known_versions"], "2.12.2"]  # a fixed event of the matched record's ranges
+    assert verify(good_answer(impact="Java 7 users can upgrade to 2.12.2.") | {"recommended_fix": FIX}, pack) == []
+    assert verify(good_answer(impact="Upgrade to 9.9.9.") | {"recommended_fix": FIX}, pack)
+
+
+def test_versions_equal_under_the_ecosystem_ordering_are_accepted():
+    pack = make_pack() | {"ecosystem": "Maven"}
+    pack["known_versions"] = [*pack["known_versions"], "5.2.20.RELEASE"]
+    assert verify(good_answer(impact="5.2.20 fixes the older release line.") | {"recommended_fix": FIX}, pack) == []
+    assert verify(good_answer(impact="5.2.21 fixes it.") | {"recommended_fix": FIX}, pack)
