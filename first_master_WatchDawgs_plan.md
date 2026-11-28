@@ -264,7 +264,7 @@ OSV records carry `aliases` (CVE ↔ GHSA ↔ PYSEC ↔ GO-…). The matcher run
 5. Ranges that cannot be evaluated (unparseable version) are counted and shown on the scan, not hidden.
 6. Withdrawn records are ignored.
 
-**Oracles, never fallbacks:** `osv-scanner`, Trivy and Grype compare results on the golden SBOMs. Each disagreement becomes a triage case with a cause from the error taxonomy (range parsing, alias, ecosystem quirk, name normalization, oracle bug).
+**Oracles, never fallbacks:** the OSV.dev `querybatch` API is the primary oracle (`watch-dawgs eval matcher`); `osv-scanner`, Trivy and Grype are optional extra oracles. Each disagreement becomes a triage case with a cause from the error taxonomy (range parsing, alias, ecosystem quirk, name normalization, oracle bug).
 
 **Known limits:** no reachability analysis; transitive dependencies need lockfile-resolved SBOMs; vendor products without a package ecosystem are not covered.
 
@@ -494,7 +494,7 @@ Routes: `/` (overview), `/assets`, `/findings` (ranked queue with filters), `/fi
 | Component | Method | Metrics |
 |---|---|---|
 | SBOM parsing | Valid and malformed fixtures | Correct accept/reject |
-| Matching | Golden SBOMs with oracle-labelled findings; disagreements adjudicated by hand | Precision, recall, exact version match rate, error taxonomy |
+| Matching | Seeded boundary-heavy sample plus SBOMs, compared with the OSV.dev API oracle; disagreements auto-classified, then adjudicated by hand | Precision, recall, exact version match rate, error taxonomy |
 | Enrichment | Compare stored CVSS, EPSS, KEV and OSV fields against source records | Field completeness, source correctness |
 | Scoring | Property tests; rank agreement with KEV on time-held-out CVEs; small analyst-reviewed triage set | Spearman, ROC on KEV, Precision@K, band stability |
 | Fix planner | Compare targets to OSV `fixed`; resolve the upgraded lockfile in a sandbox | Fix-version exact match, resolution success |
@@ -549,6 +549,7 @@ watch-dawgs/
 │   ├── scoring.py                  # policy load and deterministic scorer
 │   ├── planner.py                  # fix planner
 │   ├── scan.py                     # pipeline: match → enrich → score → plan
+│   ├── evaluate.py                 # matcher vs. OSV.dev oracle; policy sensitivity
 │   └── cli.py                      # `watch-dawgs ingest …`, `watch-dawgs scan …`
 ├── tests/
 └── data/                           # ignored by Git: raw/, quarantine/, ingest_runs.jsonl
@@ -562,14 +563,16 @@ Target (from Stage 5), introduced only when needed: `src/watch_dawgs/{api,db,ret
 
 Core and functional work comes first. Each stage ends with a working, tested artifact. Do not start a stage until the previous exit check passes.
 
-**Status on 28 November 2026:** the core slice of Stages 0–4 is built as a CLI, with 92 passing tests. A live run on real feeds (KEV 1,808 entries; EPSS 413,901 scores dated 2026-11-27; OSV PyPI 27,109 and Maven 7,268 records) scanned the demo SBOM without npm in 7 s. It produced 140 findings (10 P0), 0 unevaluated ranges and 0 quarantined records. Spot-checked fix versions match the published advisories (Log4j 2.15.0, 2.16.0, 2.17.0 and 2.17.1; Struts 2.3.32; spring-beans 5.3.18; PyYAML 5.3.1 and 5.4). The oracle comparison has not been run yet.
+**Status on 28 November 2026:** the core slice of Stages 0–4 is built as a CLI, with 96 passing tests and ruff + GitHub Actions CI. A live run on real feeds (KEV 1,808 entries; EPSS 413,901 scores dated 2026-11-27; OSV PyPI 27,109 and Maven 7,268 records) scanned the demo SBOM without npm in 7 s. It produced 140 findings (10 P0), 0 unevaluated ranges and 0 quarantined records. Spot-checked fix versions match the published advisories (Log4j 2.15.0, 2.16.0, 2.17.0 and 2.17.1; Struts 2.3.32; spring-beans 5.3.18; PyYAML 5.3.1 and 5.4). The OSV.dev oracle comparison found 0 false positives in 4,000 queries. The only real misses were legacy PyPI versions. Next is Stage 5 (Postgres, API, tickets).
 
 ### Stage 0 — Project setup
 
 - [x] Create the project folder, `pyproject.toml`, `.gitignore`, venv and pytest config.
 - [x] Write this master plan (PRD, non-goals, workflow, evaluation approach).
-- [ ] `git init`, create the GitHub repo `watch-dawgs`, push `main` (follow section 0).
-- [ ] Add ruff + mypy config and a GitHub Actions workflow running lint and tests.
+- [x] `git init` and commit on `main` (section 0 rules: no AI co-author trailers).
+- [ ] Create the GitHub repo `watch-dawgs` and push `main`.
+- [x] ruff lint + format config and a GitHub Actions workflow (lint, format check, tests).
+- [ ] mypy: deferred until the Pydantic API schemas land (Stage 5), where type checks pay off.
 - **Exit:** clean clone → `pip install -e .[dev]` → `pytest` passes.
 
 ### Stage 1 — Version comparators and the OSV range engine (tests first)
@@ -596,17 +599,19 @@ Core and functional work comes first. Each stage ends with a working, tested art
 - [x] Matcher with alias-graph grouping and explicit "unevaluated range" counts.
 - [x] `watch-dawgs scan` producing a ranked table and a JSON report with snapshot hashes.
 - [ ] SPDX JSON input.
-- [ ] Generate 5 golden SBOMs with Syft or cdxgen from public repos at old tags (Java with Log4j/Spring/Struts, Python, Node).
-- [ ] Run `osv-scanner` as the oracle on the same SBOMs; adjudicate every disagreement; publish precision, recall and the error taxonomy.
+- [x] Oracle comparison: `watch-dawgs eval matcher` against the OSV.dev `querybatch` API (the service `osv-scanner` uses). It ran on 4,000 seeded, boundary-heavy package versions and the demo SBOM. Precision was 1.000; recall was 1.000 for Maven and 0.985 for PyPI. Every disagreement is classified in `docs/evaluation.md`.
+- [ ] Generate real SBOMs with Syft or cdxgen from public repos at old tags (Java with Log4j/Spring/Struts, Python, Node). These test real-world SBOM parsing; matcher correctness is already covered by the oracle sample.
+- [ ] Ingest npm and Go, then run the oracle eval on them.
 - **Exit:** matcher vs. oracle report committed; every disagreement explained.
 
 ### Stage 4 — Deterministic scorer and fix planner
 
-- [x] Policy v1 in `policies/scoring_v1.toml`, validated on load.
+- [x] Policy v1 in `src/watch_dawgs/policies/scoring_v1.toml`, validated on load.
 - [x] Scorer with breakdown, assumptions, override and bands; CVSS fallback chain including the local CVSS v3 calculator.
 - [x] Property tests (monotonicity, KEV dominance, bounds, override).
 - [x] Fix planner: max-fixed target, re-verification loop, major-jump flag, grouping by upgrade, ranking by risk removed.
-- [ ] Sensitivity report (±0.1 per weight) and calibration report v0 (band distribution, KEV rank correlation).
+- [x] Sensitivity report (`watch-dawgs eval sensitivity`). The severity/exploit split moves 19–25% of demo findings across a band; exposure and scope still need a multi-asset inventory (`docs/evaluation.md`).
+- [ ] Calibration against KEV: moved to Stage 9. It needs dated historical EPSS, because current EPSS already reflects exploitation and would leak.
 - **Exit:** property tests pass; sensitivity and calibration numbers published.
 
 ### Stage 5 — Persistence, API and the remediation workflow
@@ -691,7 +696,8 @@ The matcher evaluation against the oracle, the grounding verifier and the inject
 - KEV overlap with open-source packages is small. Demo SBOMs deliberately include historically exploited components (Log4j, Struts, Spring4Shell-era Spring).
 - Criticality, exposure and team in the demo are synthetic.
 - EPSS covers CVEs only. GHSA-only advisories use the documented default and are flagged.
-- Policy v1 weights are a documented judgment, not a trained model.
+- Policy v1 weights are a documented judgment, not a trained model. The severity/exploit split alone moves about a fifth of findings across a band when shifted by 0.1.
+- Legacy (pre-PEP 440) PyPI versions are not evaluated. They are reported as unevaluated ranges; OSV.dev instead treats them as lower than every valid version.
 - Matching depends on OSV data quality and on SBOM completeness.
 - Vendor products without a package ecosystem (most of KEV) are out of scope.
 
