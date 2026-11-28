@@ -75,6 +75,13 @@ def test_rolling_origin_trains_only_on_labels_known_by_the_test_date():
         assert row["train_dates"] == sum(1 for t in dates if t + timedelta(days=90) <= T_)
         for m in ("epss", "logreg", "hgb"):
             assert 0 <= row[m]["ap"] <= 1
+    s = result["summary"]
+    for m in ("epss", "logreg", "hgb"):
+        lo, hi = s[m]["mean_ap_ci95"]
+        assert lo <= s[m]["mean_ap"] <= hi
+    v = s["logreg"]["vs_epss"]
+    assert v["wins"] + v["losses"] + v["ties"] == len(result["by_date"])
+    assert v["mean_ap_diff_ci95"][0] <= v["mean_ap_diff_ci95"][1]
 
 
 @pytest.mark.parametrize("horizon", [30, 90])

@@ -215,6 +215,24 @@ def evaluate(dataset, horizon: int, test_from: date, ks=(100, 1000)) -> dict:
             "mean_ap": round(float(np.mean([r[m]["ap"] for r in rows])), 4),
             **{f"recall@{k}_per_date": round(float(np.mean([r[m][f"recall@{k}"] for r in rows])), 4) for k in ks},
         }
+    if rows:
+        # Bootstrap over test dates (seeded): the question is whether a lead holds across time, not within one date.
+        idx = np.random.default_rng(7).integers(0, len(rows), size=(2000, len(rows)))
+        ap = {m: np.array([r[m]["ap"] for r in rows]) for m in summary}
+
+        def ci(v) -> list[float]:
+            return [round(float(x), 4) for x in np.percentile(v[idx].mean(axis=1), [2.5, 97.5])]
+
+        for m in summary:
+            summary[m]["mean_ap_ci95"] = ci(ap[m])
+            if m != "epss":
+                d = ap[m] - ap["epss"]
+                summary[m]["vs_epss"] = {
+                    "wins": int((d > 0).sum()),
+                    "losses": int((d < 0).sum()),
+                    "ties": int((d == 0).sum()),
+                    "mean_ap_diff_ci95": ci(d),
+                }
     return {
         "horizon_days": horizon,
         "test_from": test_from.isoformat(),

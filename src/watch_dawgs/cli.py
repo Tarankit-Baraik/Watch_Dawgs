@@ -165,8 +165,9 @@ def _eval_ml(a) -> dict:
         print(f"{r['date']:<11}{r['candidates']:>8}{r['positives']:>5}  {cells}")
     for m, s in result["summary"].items():
         print(
-            f"  {m:<7} mean AP {s['mean_ap']:.4f}  mean recall@100 {s['recall@100_per_date']:.3f}  "
-            f"recall@1000 {s['recall@1000_per_date']:.3f}"
+            f"  {m:<7} mean AP {s['mean_ap']:.4f} (95% CI {s['mean_ap_ci95']})  "
+            f"mean recall@100 {s['recall@100_per_date']:.3f}  recall@1000 {s['recall@1000_per_date']:.3f}"
+            + (f"  vs EPSS {s['vs_epss']}" if "vs_epss" in s else "")
         )
     return result
 
