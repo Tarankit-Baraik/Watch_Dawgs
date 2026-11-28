@@ -19,7 +19,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "scikit-learn>=1.5"]
+ml = ["scikit-learn>=1.5"]  # Stage 9 KEV-forecast evaluation only; the product never needs it
 
 [project.scripts]
 watch-dawgs = "watch_dawgs.cli:main"

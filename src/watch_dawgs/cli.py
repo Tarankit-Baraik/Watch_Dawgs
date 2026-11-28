@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 from . import feeds
@@ -31,6 +32,13 @@ def _ingest(a) -> int:
         print(_run_line(feeds.ingest_kev()))
     elif a.source == "epss":
         print(_run_line(feeds.ingest_epss()))
+    elif a.source == "epss-history":
+        from .ml import fetch_history, month_before
+
+        dates = _ml_dates(30)
+        results = fetch_history(dates + [month_before(d) for d in dates])
+        new = sum(status == "new" for _, status in results)
+        print(f"epss-history: {len(results)} dated files ({new} new), {results[0][0]} .. {results[-1][0]}")
     else:  # nvd: fetch CVEs that the SBOM's matches reference
         if len(a.args) != 1:
             raise ValueError("usage: watch-dawgs ingest nvd <sbom>")
@@ -129,8 +137,44 @@ def _eval_agent(a) -> dict:
     return result
 
 
+ML_START = date(2022, 7, 1)  # first quarter with EPSS v2 history for both t and t - 1 month
+ML_TEST_FROM = date(2025, 1, 1)
+
+
+def _ml_dates(horizon: int) -> list[date]:
+    """Quarterly prediction dates whose whole label window lies before the KEV snapshot."""
+    from .ml import quarter_starts
+
+    kev_day = date.fromisoformat(feeds.current("kev")["fetched_at"][:10])
+    return quarter_starts(ML_START, kev_day - timedelta(days=horizon))
+
+
+def _eval_ml(a) -> dict:
+    from .ml import build_dataset, evaluate, kev_added
+
+    dates = _ml_dates(a.horizon)
+    data = build_dataset(dates, a.horizon, kev_added(feeds.load_kev()))
+    result = evaluate(data, a.horizon, ML_TEST_FROM)
+    result["dates"] = [d.isoformat() for d in dates]
+    print(f"KEV within {a.horizon} days; {len(dates)} quarterly dates; rolling-origin test from {ML_TEST_FROM}")
+    print(f"{'date':<11}{'cands':>8}{'pos':>5}  " + "  ".join(f"{m:>22}" for m in ("epss", "logreg", "hgb")))
+    for r in result["by_date"]:
+        cells = "  ".join(
+            f"AP {r[m]['ap']:.3f} R@100 {r[m]['recall@100']:.2f}".rjust(22) for m in ("epss", "logreg", "hgb")
+        )
+        print(f"{r['date']:<11}{r['candidates']:>8}{r['positives']:>5}  {cells}")
+    for m, s in result["summary"].items():
+        print(
+            f"  {m:<7} mean AP {s['mean_ap']:.4f}  mean recall@100 {s['recall@100_per_date']:.3f}  "
+            f"recall@1000 {s['recall@1000_per_date']:.3f}"
+        )
+    return result
+
+
 def _eval(a) -> int:
-    if a.what == "agent":
+    if a.what == "ml":
+        result = _eval_ml(a)
+    elif a.what == "agent":
         result = _eval_agent(a)
     elif a.what == "retrieval":
         result = _eval_retrieval(a)
@@ -257,7 +301,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="watch-dawgs", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
     ing = sub.add_parser("ingest", help="download and snapshot a feed")
-    ing.add_argument("source", choices=["kev", "epss", "osv", "nvd"])
+    ing.add_argument("source", choices=["kev", "epss", "osv", "nvd", "epss-history"])
     ing.add_argument("args", nargs="*", help="osv: ecosystems (default all); nvd: SBOM path")
     sc = sub.add_parser("scan", help="match an inventory and rank findings")
     _add_asset_args(sc)
@@ -265,7 +309,7 @@ def main(argv=None) -> int:
     sc.add_argument("--json", dest="json_out", help="write the full report as JSON")
     sc.add_argument("--top", type=int, default=25)
     ev = sub.add_parser("eval", help="evaluate the matcher (vs. the OSV.dev API) or the scoring policy")
-    ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval", "agent"])
+    ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval", "agent", "ml"])
     ev.add_argument(
         "target", nargs="?", help="matcher: optional SBOM instead of a random sample; sensitivity: scan JSON"
     )
@@ -273,6 +317,7 @@ def main(argv=None) -> int:
     ev.add_argument("--sample", type=int, default=300, help="package versions per ecosystem")
     ev.add_argument("--seed", type=int, default=7)
     ev.add_argument("--delta", type=float, default=0.1)
+    ev.add_argument("--horizon", type=int, choices=[30, 90], default=90, help="ml: KEV-addition window in days")
     ev.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
     ev.add_argument("--out", help="write the full result as JSON")
     ix = sub.add_parser("index", help="build the advisory retrieval corpus in Postgres (needs DATABASE_URL)")
