@@ -591,7 +591,7 @@ Core and functional work comes first. Each stage ends with a working, tested art
 - **Design:** an evidence-pack investigation with no tools, a grounding verifier, template fallback, a Gemini REST adapter, and a red team (0/6 injections served), with 158 tests passing.
 - **Pending:** the live Gemini evaluation, which needs the owner's `GEMINI_API_KEY`.
 
-Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser on the live stack, plus a `.env` file for local configuration (160 Python tests and a web build in CI). Stage 10 is also done: docs, screenshots, demo walkthrough, a self-scan (which fixed `pip` and an npm matcher defect) and a clean-clone reproduction, with 165 tests passing. Open: the owner's demo recording, a Gemini eval rerun after the quota resets, and Stage 9 (optional ML lane).
+Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser on the live stack, plus a `.env` file for local configuration (160 Python tests and a web build in CI). Stage 10 is also done: docs, screenshots, demo walkthrough, a self-scan (which fixed `pip` and an npm matcher defect) and a clean-clone reproduction, with 165 tests passing. Stage 9 is also done, with a negative result: a point-in-time KEV-addition forecast found no model that beats EPSS reliably, so nothing is surfaced in the product (`docs/model_card.md`, 172 tests passing). Open: the owner's demo recording and a Gemini eval rerun after the quota resets.
 
 ### Stage 0 — Project setup
 
@@ -639,7 +639,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 - [x] Property tests (monotonicity, KEV dominance, bounds, override).
 - [x] Fix planner: max-fixed target, re-verification loop, major-jump flag, grouping by upgrade, ranking by risk removed.
 - [x] Sensitivity report (`watch-dawgs eval sensitivity`). The severity/exploit split moves 19–25% of demo findings across a band; exposure and scope still need a multi-asset inventory (`docs/evaluation.md`).
-- [ ] Calibration against KEV: moved to Stage 9. It needs dated historical EPSS, because current EPSS already reflects exploitation and would leak.
+- [x] Calibration against KEV: done point-in-time in Stage 9 with dated historical EPSS, because current EPSS already reflects exploitation and would leak (`docs/evaluation.md` §8).
 - **Exit:** property tests pass; sensitivity and calibration numbers published.
 
 ### Stage 5 — Persistence, API and the remediation workflow
@@ -715,15 +715,18 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 
 ### Stage 9 — ML lane (optional)
 
-- [ ] Point-in-time dataset from dated EPSS files, KEV `dateAdded` and NVD `published`.
-- [ ] Leakage test that rejects post-cutoff fields.
-- [ ] Baselines and temporal evaluation; publish results, including a negative result.
-- **Exit:** a model card and an honest comparison against EPSS.
+- [x] Point-in-time dataset from 36 dated EPSS files (quarterly from 2022-07-01, plus the month before each) and KEV `dateAdded`.
+  - NVD `published` was dropped: only today's NVD records exist, and their later edits (exploit references, CVSS) would leak the label. The CVE ID year stands in for age.
+- [x] Leakage tests: rows at t are unchanged when every later file is tampered with; label-window edges; no prohibited feature names; rolling origin trains only on labels known by the test date.
+- [x] Baselines and temporal evaluation: EPSS vs. logistic regression vs. gradient boosting, H = 30 and 90 days, test dates from 2025-01-01, with bootstrap CIs over dates.
+  - Logistic regression's mean AP is higher (0.0125 vs. 0.0057 at 90 days), but the difference CI includes zero and it wins on only 4 of 7 dates. Gradient boosting is worse than EPSS.
+  - **Decision:** not surfaced in the product; published as an inconclusive result.
+- **Exit (met):** `docs/model_card.md` and `docs/evaluation.md` §8.
 
 ### Stage 10 — Portfolio readiness
 
 - [x] README: results table, Mermaid architecture, 4 screenshots (`docs/images`), a CLI quickstart, a full-stack run guide and a 2–4 minute demo walkthrough (with `samples/demo-sbom-live-fixed.cdx.json` for the VERIFIED step).
-- [x] `docs/architecture.md` (components, data model, 11 design decisions with evidence, failure modes, known shortcuts) and `docs/threat_model.md` (as-built controls, test evidence, residual risk). `docs/evaluation.md` covers matcher, sensitivity, retrieval, agent, self-scan and clean clone.
+- [x] `docs/architecture.md` (components, data model, 11 design decisions with evidence, failure modes, known shortcuts) and `docs/threat_model.md` (as-built controls, test evidence, residual risk). `docs/evaluation.md` covers matcher, sensitivity, retrieval, agent, self-scan, clean clone and the KEV forecast (with `docs/model_card.md`).
 - [x] Self-scan (`scripts/self_inventory.py`): 116 own components (PyPI + npm).
   - Fixed `pip 24.0` (6 advisories).
   - Found and fixed a matcher defect: npm `ECOSYSTEM` ranges with partial versions (`13.0`, Next.js GHSA-3h52-269p-cp9r) were unevaluated; `npm_key` now coerces them like node-semver.

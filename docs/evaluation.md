@@ -185,9 +185,9 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 .venv\Scripts\watch-dawgs eval agent --sample 20 --out out/eval/agent.json    # live LLM part needs GEMINI_API_KEY
 ```
 
-## 5. Calibration against KEV — deferred to Stage 9
+## 5. Calibration against KEV
 
-Rank agreement with KEV must be measured on time-held-out CVEs. Today's EPSS scores already reflect observed exploitation, which overlaps with KEV membership, so an AUC on the current snapshot would be leaky and would overstate the policy. Calibration will run with dated historical EPSS files in Stage 9.
+Rank agreement with KEV must be measured on time-held-out CVEs. Today's EPSS scores already reflect observed exploitation, which overlaps with KEV membership, so an AUC on the current snapshot would be leaky and would overstate the policy. The point-in-time version, using dated historical EPSS files, is in [§8](#8-kev-addition-forecast-stage-9-ml-lane).
 
 ## 6. Self-scan (Watch_Dawgs' own dependencies)
 
@@ -219,3 +219,32 @@ On 29 Nov 2026, a fresh `git clone` (64 tracked files, no `.env`) was run throug
 | `scan samples/demo-sbom-live.cdx.json` | The same 140 findings (10 P0) and the same upgrade plan as the original run |
 | `eval matcher --sample 50` | 384/384 pairs agree with OSV.dev |
 | `npm ci` and `npm run build` in `apps/web` | Compiled and type-checked |
+
+## 8. KEV-addition forecast (Stage 9 ML lane)
+
+Run on 29 Nov 2026. Full design, leakage controls and limitations are in [model_card.md](model_card.md).
+
+**Question:** on date t, which EPSS-listed CVEs not yet in KEV will CISA add within H days? Features come only from EPSS files dated ≤ t; labels come only from KEV `dateAdded` in (t, t + H]. The evaluation uses a rolling origin from 2025-01-01: each test date trains only on dates whose labels were already known.
+
+| H | Test dates | Positives per date (of 270k–380k candidates) | Mean AP: EPSS / logreg / HGB | Logreg − EPSS, 95% CI | Logreg vs. EPSS by date (W/L/T) | Mean recall@1000: EPSS / logreg / HGB |
+|---|---|---|---|---|---|---|
+| 90 days | 7 | 22–37 | 0.0057 / 0.0125 / 0.0012 | [−0.0044, +0.0201] | 4 / 3 / 0 | 0.101 / 0.165 / 0.083 |
+| 30 days | 8 | 6–25 | 0.0080 / 0.0130 / 0.0005 | [−0.0156, +0.0280] | 3 / 3 / 2 | 0.108 / 0.135 / 0.078 |
+
+Random ranking scores an AP of about 0.0001. The CIs come from a bootstrap over test dates (2,000 resamples, seed 7).
+
+### Reading and decision
+
+- **No model beats EPSS reliably.** Logistic regression has the higher mean, but its difference CI includes zero at both horizons, and two dates carry the whole lead. Gradient boosting is worse than EPSS at both horizons, and its calibration collapses on 2025-04-01, the first test date scored by EPSS v4.
+- **Decision:** the forecast is **not surfaced in the product** and stays out of the risk score. This is published as an inconclusive result.
+- **Finding:** EPSS's top 1,000 at t held only about 10% of the next 90 days' KEV additions. Also, only 43% of those additions (209 of 487) were EPSS-listed at t at all; the rest were published later, so no forecast of this kind can reach them.
+
+### Reproduce
+
+```powershell
+.venv\Scripts\pip install -e .[ml]
+.venv\Scripts\watch-dawgs ingest epss-history      # 36 dated files, written to data/raw/epss_history/
+.venv\Scripts\watch-dawgs eval ml --horizon 90 --out out/eval/ml-h90.json
+.venv\Scripts\watch-dawgs eval ml --horizon 30 --out out/eval/ml-h30.json
+.venv\Scripts\python -m pytest tests/test_ml.py    # leakage and rolling-origin tests
+```

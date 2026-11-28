@@ -22,6 +22,7 @@ Vulnerability triage and remediation planning from SBOMs and public vulnerabilit
 | Retrieval ablation (78k chunks) | Vector + package pre-filter R@10 **0.933**, beating Postgres full-text (0.857) and RRF hybrid (0.917). Full-text ranking has no IDF, so it is not BM25. |
 | Red team (CI) | 6 prompt injections met by an obedient model: **0** reached a served report. One known gap is documented. |
 | Live Gemini (`gemini-3.5-flash`) | 2/20 answered and both verified; the rest fell back to the template because the free-tier quota ran out. A rerun is pending. |
+| KEV forecast (ML lane) | Point-in-time, leakage-tested. No model beat EPSS reliably: logistic regression's AP lead has a 95% CI that includes zero. So nothing ships, and the negative result is published ([model card](docs/model_card.md)). |
 | Self-scan | 116 of its own dependencies: fixed `pip 24.0` (6 advisories) and a matcher bug on Next.js npm ranges. Now 0 findings. |
 | Clean clone | Install, tests, ingest, scan, eval and web build reproduce from a fresh clone. |
 
@@ -57,7 +58,7 @@ python -m venv .venv
 
 - `samples/demo-sbom.cdx.json` also has npm components; run `ingest osv npm` first (about 230 MB).
 - `ingest nvd <sbom>` adds NVD CVSS scores. It is optional and rate limited; without it, CVSS comes from OSV vectors and GHSA labels.
-- Evaluations: `watch-dawgs eval matcher | sensitivity | retrieval | agent` (see [docs/evaluation.md](docs/evaluation.md)).
+- Evaluations: `watch-dawgs eval matcher | sensitivity | retrieval | agent | ml` (`ml` needs `pip install -e .[ml]`) (see [docs/evaluation.md](docs/evaluation.md)).
 
 ## Run the full stack
 
