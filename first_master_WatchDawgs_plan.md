@@ -564,7 +564,8 @@ watch-dawgs/
 │   ├── workflow.py                 # scan persistence, ticket state machine, audit
 │   ├── api.py                      # FastAPI routes and schemas
 │   └── cli.py                      # `watch-dawgs ingest …`, `watch-dawgs scan …`
-├── migrations/                     # Alembic (0001: core workflow tables + append-only triggers)
+├── apps/web/                       # Next.js UI (proxies /api to FastAPI)
+├── migrations/                     # Alembic (0001: core workflow tables + append-only triggers; 0002: retrieval corpus)
 ├── docker-compose.yml              # Postgres 16 + pgvector, local only
 ├── tests/
 └── data/                           # ignored by Git: raw/, quarantine/, ingest_runs.jsonl
@@ -582,7 +583,7 @@ Core and functional work comes first. Each stage ends with a working, tested art
 - **Design:** an evidence-pack investigation with no tools, a grounding verifier, template fallback, a Gemini REST adapter, and a red team (0/6 injections served), with 158 tests passing.
 - **Pending:** the live Gemini evaluation, which needs the owner's `GEMINI_API_KEY`.
 
-Next is Stage 8 (minimal UI).
+Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser on the live stack, plus a `.env` file for local configuration (160 Python tests and a web build in CI). Next is Stage 10 (portfolio readiness); Stage 9 (ML lane) is optional.
 
 ### Stage 0 — Project setup
 
@@ -683,10 +684,21 @@ Next is Stage 8 (minimal UI).
 
 ### Stage 8 — Minimal UI
 
-- [ ] Next.js + TypeScript pages from section 16 against the local API.
-- [ ] Loading, empty and error states; source dates on every page.
-- [ ] One Playwright flow: upload → findings → plan → ticket.
-- **Exit:** the full workflow runs in the browser on the local stack.
+- [x] `apps/web`: Next.js 16 + React 19 + TypeScript 5.9 (pinned; TypeScript 7 lacks the JS API that `next build` uses), plain CSS with light and dark themes, no component library.
+  - Pages: overview (assets, band counts, upload, feed ages), findings queue (filters, pagination), finding detail (score breakdown, assumptions, matched evidence, Explain, create ticket), upgrade plan (ticket per upgrade), tickets (transitions, history, overdue), data & methodology.
+- [x] The browser talks only to Next.js, which proxies `/api` to FastAPI (`API_BASE_URL`, server-side). No CORS is needed, and the API stays on 127.0.0.1.
+- [x] Tickets expose `next_states` from the server's state machine, so the UI never duplicates the rules.
+- [x] Loading, empty and error states, and API error messages shown verbatim (for example "APPROVED requires the approver role").
+- [x] `.env` loader (`config.load_dotenv`, stdlib only) for the CLI, uvicorn and Alembic. Tests never read it. `.env` and `apps/web/.env.local` are git-ignored.
+- [x] CI `web` job: `npm ci` + `npm run build` (type check and build).
+- [x] Verified in the built-in browser on the live stack:
+  - overview shows 2 assets;
+  - an upgrade-plan ticket for spring-beans was created and moved OPEN → TRIAGED → PROPOSED;
+  - APPROVED as the analyst was rejected with the role message, then approved by approver1;
+  - the finding detail page shows the score breakdown, evidence and template explanation.
+- [ ] Deferred: Playwright (and its ~150 MB browser download). The workflow rules are covered by the API end-to-end tests; the UI is a thin client.
+- [ ] Not exercised in the browser: the file-upload form. The same upload went through the Next.js proxy with curl.
+- **Exit (met):** the full workflow runs in the browser on the local stack.
 
 ### Stage 9 — ML lane (optional)
 

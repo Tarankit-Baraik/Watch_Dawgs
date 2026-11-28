@@ -14,15 +14,48 @@ Plan stages 1–5 are built:
 
 - **Investigation:** evidence-bound explanations (`POST /api/v1/findings/{id}/investigate`), served by Gemini only when they pass a deterministic grounding verifier, and otherwise by a template.
 
-The UI comes next.
+- **Web UI:** a minimal Next.js app in `apps/web`.
+
+## Run it live
+
+1. Copy `.env.example` to `.env` (git-ignored) and fill in only what you use. The CLI, the API server and Alembic read it, and your shell's variables win.
+2. Start Postgres and set up the database:
+
+   ```powershell
+   docker compose up -d db
+   .venv\Scripts\alembic upgrade head
+   .venv\Scripts\watch-dawgs users add analyst1 analyst
+   .venv\Scripts\watch-dawgs users add approver1 approver
+   ```
+
+3. Ingest the feeds and build the search corpus. The corpus build takes about 30 minutes on a laptop CPU.
+
+   ```powershell
+   .venv\Scripts\watch-dawgs ingest kev
+   .venv\Scripts\watch-dawgs ingest epss
+   .venv\Scripts\watch-dawgs ingest osv PyPI Maven
+   .venv\Scripts\watch-dawgs index build
+   ```
+
+4. Start the API (http://127.0.0.1:8000/docs):
+
+   ```powershell
+   .venv\Scripts\uvicorn watch_dawgs.api:app --host 127.0.0.1 --port 8000
+   ```
+
+5. Start the web UI. The first time, run `npm install` in `apps\web`.
+
+   ```powershell
+   npm --prefix apps/web run dev
+   ```
+
+6. Open http://localhost:3000. Set "Acting as" to `analyst1`, then upload `samples/demo-sbom-live.cdx.json` (Maven + PyPI) on the Overview page.
 
 ## Gemini (optional)
 
-Create a key in Google AI Studio and set it in your own shell. Never commit it:
+Create a key in Google AI Studio and put it in `.env` as `GEMINI_API_KEY=...`, or set it in your shell. Never commit it.
 
-```powershell
-$env:GEMINI_API_KEY = "<your key>"
-```
+Set `GEMINI_MODEL` to a model your key can use. Retired models return HTTP 404, and the investigation then falls back to the template, showing Google's reason.
 
 - Optional settings: `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_RPM` (default 10) and `GEMINI_DAILY_LIMIT` (default 200).
 - Without a key, investigations use template mode and say why.
