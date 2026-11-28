@@ -1,0 +1,131 @@
+"""watch-dawgs CLI: `ingest` feed snapshots, `scan` an SBOM or CSV inventory."""
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import feeds
+from .osv import OsvIndex, match, normalize_name
+from .sbom import EXPOSURES, load_components
+from .scan import run_scan
+from .scoring import load_policy
+
+
+def _add_asset_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("sbom", help="CycloneDX JSON or CSV inventory")
+    p.add_argument("--app", help="asset name (default: SBOM metadata component or file name)")
+    p.add_argument("--team", help="owner team")
+    p.add_argument("--criticality", type=float, help="asset criticality, 0.5-1.0")
+    p.add_argument("--exposure", choices=EXPOSURES)
+
+
+def _load(a):
+    components, skipped = load_components(a.sbom, app=a.app, owner_team=a.team,
+                                          criticality=a.criticality, exposure=a.exposure)
+    ecosystems = sorted({c.ecosystem for c in components})
+    wanted = {(c.ecosystem, normalize_name(c.ecosystem, c.name)) for c in components}
+    snapshots = {f"osv:{e}": feeds.current(f"osv:{e}") for e in ecosystems}
+    index = OsvIndex.from_zips([feeds.data_dir() / r["path"] for r in snapshots.values()], wanted)
+    return components, skipped, index, snapshots
+
+
+def _ingest(a) -> int:
+    if a.source == "osv":
+        for eco in a.args or feeds.OSV_ECOSYSTEMS:
+            print(_run_line(feeds.ingest_osv(eco)))
+    elif a.source == "kev":
+        print(_run_line(feeds.ingest_kev()))
+    elif a.source == "epss":
+        print(_run_line(feeds.ingest_epss()))
+    else:  # nvd: fetch CVEs that the SBOM's matches reference
+        if len(a.args) != 1:
+            raise ValueError("usage: watch-dawgs ingest nvd <sbom>")
+        a.sbom, a.app, a.team, a.criticality, a.exposure = a.args[0], None, None, None, None
+        components, _, index, _ = _load(a)
+        cves = {cve for c in components for g in match(index, c.ecosystem, c.name, c.version)[0] for cve in g.cves}
+        print(f"nvd: {len(cves)} CVEs referenced; fetching uncached ones (rate limited)...")
+        print(_run_line(feeds.ingest_nvd(cves, api_key=os.environ.get("NVD_API_KEY"))))
+    return 0
+
+
+def _run_line(run: dict) -> str:
+    extra = {k: run[k] for k in ("records", "score_date", "fetched", "missing") if run.get(k) not in (None, [])}
+    sha = run.get("sha256", "")[:16]
+    return f"{run['source']}: {run['status']} {sha} {extra if extra else ''}".rstrip()
+
+
+def _scan(a) -> int:
+    components, skipped, index, snapshots = _load(a)
+    kev = feeds.load_kev()
+    epss, epss_meta = feeds.load_epss()
+    policy = load_policy(a.policy)
+    report = run_scan(components, index, kev, epss, policy, nvd_score=feeds.nvd_score)
+    snapshots |= {"kev": feeds.current("kev"), "epss": feeds.current("epss")}
+    report["meta"] = {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "sbom": str(a.sbom), "scoring_version": policy["version"], "skipped_components": skipped,
+        "epss_score_date": epss_meta.get("score_date"),
+        "snapshots": {k: {"sha256": r["sha256"], "fetched_at": r["fetched_at"]} for k, r in snapshots.items()},
+    }
+    _print_report(report, a.top)
+    if a.json_out:
+        Path(a.json_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.json_out).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"\nfull report: {a.json_out}")
+    return 0
+
+
+def _print_report(r: dict, top: int) -> None:
+    fmt = "{:>3}  {:<4} {:>6}  {:<52} {:<20} {:<4} {:>6} {:>5} {:<11} {}"
+    print(fmt.format("#", "BAND", "RISK", "PACKAGE@VERSION", "VULN", "KEV", "EPSS", "CVSS", "CVSS-SRC", "FIX"))
+    for i, f in enumerate(r["findings"][:top], 1):
+        inp = f["score"]["inputs"]
+        epss = "-" if inp["epss"] is None or any("EPSS" in x for x in f["score"]["assumptions"]) else f"{inp['epss']:.3f}"
+        band = f["score"]["band"] + ("!" if f["score"]["override"] else "")
+        print(fmt.format(i, band, f"{f['score']['risk']:.1f}", f"{f['package']}@{f['version']}"[:52],
+                         f["vuln_group"][:20], "yes" if inp["kev"] else "", epss, f"{inp['cvss']:.1f}",
+                         inp["cvss_source"], f["fixed"] or "none known"))
+    if len(r["findings"]) > top:
+        print(f"... {len(r['findings']) - top} more (use --top or --json)")
+
+    print("\nUpgrade plan (ranked by risk removed):")
+    for p in r["plans"]:
+        if p["target"] is None:
+            print(f"  {p['package']} {p['current']}: no known fix for {', '.join(p['remaining_at_target'])}")
+            continue
+        flags = [p["status"]] + (["MAJOR"] if p["major_jump"] else [])
+        left = f"; still affected by {', '.join(p['remaining_at_target'])}" if p["remaining_at_target"] else ""
+        print(f"  {p['package']} {p['current']} -> {p['target']}  clears {len(p['clears'])}, "
+              f"risk removed {p['risk_removed']:.1f} [{', '.join(flags)}]{left}")
+
+    s, m = r["stats"], r["meta"]
+    print(f"\n{s['components']} components, {s['findings']} findings {s['by_band']}; "
+          f"{s['with_assumptions']} with assumptions; {s['unevaluated_ranges']} unevaluated ranges; "
+          f"{s['quarantined_records']} quarantined OSV records; skipped {m['skipped_components'] or 'none'}")
+    print(f"policy {m['scoring_version']}; EPSS score date {m['epss_score_date']}; '!' = KEV override")
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="watch-dawgs", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    ing = sub.add_parser("ingest", help="download and snapshot a feed")
+    ing.add_argument("source", choices=["kev", "epss", "osv", "nvd"])
+    ing.add_argument("args", nargs="*", help="osv: ecosystems (default all); nvd: SBOM path")
+    sc = sub.add_parser("scan", help="match an inventory and rank findings")
+    _add_asset_args(sc)
+    sc.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
+    sc.add_argument("--json", dest="json_out", help="write the full report as JSON")
+    sc.add_argument("--top", type=int, default=25)
+    a = p.parse_args(argv)
+    try:
+        return _ingest(a) if a.cmd == "ingest" else _scan(a)
+    except (feeds.FeedError, ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

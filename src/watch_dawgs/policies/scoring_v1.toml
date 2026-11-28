@@ -1,0 +1,34 @@
+# Watch_Dawgs scoring policy. Changing any value requires a new `version`
+# and a re-score; every finding records the version that scored it.
+version = "v1"
+
+[weights]          # V = severity*S + exploit*E ; must sum to 1
+severity = 0.35
+exploit = 0.65
+
+[exposure]         # C multiplier
+internet = 1.0
+internal = 0.7
+isolated = 0.4
+
+[scope]            # C multiplier
+runtime = 1.0
+dev = 0.4
+
+[bands]            # minimum risk per band; below P2 is P3
+P0 = 80
+P1 = 60
+P2 = 40
+
+[defaults]         # used when an input is missing; each use is listed in assumptions[]
+cvss = 5.0
+epss = 0.1
+criticality = 0.75
+exposure = "internet"
+scope = "runtime"
+
+[ghsa_severity]    # GHSA label -> CVSS when neither NVD nor a CVSS v3 vector is available
+CRITICAL = 9.5
+HIGH = 8.0
+MODERATE = 5.5
+LOW = 2.0

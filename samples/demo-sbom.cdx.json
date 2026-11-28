@@ -1,0 +1,28 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "demo-shop",
+      "description": "Hand-made demo SBOM with historically vulnerable versions. Synthetic; not from a real deployment."
+    }
+  },
+  "components": [
+    {"type": "library", "name": "log4j-core", "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1", "scope": "required"},
+    {"type": "library", "name": "spring-beans", "purl": "pkg:maven/org.springframework/spring-beans@5.3.17", "scope": "required"},
+    {"type": "library", "name": "struts2-core", "purl": "pkg:maven/org.apache.struts/struts2-core@2.3.31", "scope": "required"},
+    {"type": "library", "name": "jackson-databind", "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.9.8", "scope": "required"},
+    {"type": "library", "name": "django", "purl": "pkg:pypi/django@3.2", "scope": "required"},
+    {"type": "library", "name": "PyYAML", "purl": "pkg:pypi/pyyaml@5.3", "scope": "required"},
+    {"type": "library", "name": "Jinja2", "purl": "pkg:pypi/jinja2@2.10", "scope": "required"},
+    {"type": "library", "name": "requests", "purl": "pkg:pypi/requests@2.19.0", "scope": "required"},
+    {"type": "library", "name": "pytest", "purl": "pkg:pypi/pytest@6.2.0", "scope": "optional"},
+    {"type": "library", "name": "lodash", "purl": "pkg:npm/lodash@4.17.15", "scope": "required"},
+    {"type": "library", "name": "minimist", "purl": "pkg:npm/minimist@1.2.0", "scope": "required"},
+    {"type": "library", "name": "@babel/traverse", "purl": "pkg:npm/%40babel/traverse@7.22.0", "scope": "optional"},
+    {"type": "library", "name": "rails", "purl": "pkg:gem/rails@5.0.0"},
+    {"type": "library", "name": "internal-lib"}
+  ]
+}
