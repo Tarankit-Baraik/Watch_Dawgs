@@ -138,6 +138,44 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 .venv\Scripts\watch-dawgs eval retrieval --sample 300 --seed 7 --out out/eval/retrieval.json
 ```
 
-## 4. Calibration against KEV — deferred to Stage 9
+## 4. Investigation agent (Stage 7)
+
+### Design under test
+
+1. Code assembles a fixed evidence pack for one finding:
+   - **Facts** (F1…): package and version, identifiers, priority and policy, CVSS and its source, KEV/EPSS, the fix, assumptions. No app or team names.
+   - **Evidence** (E1…): the text chunks of exactly the OSV records that matched the finding.
+2. The model gets **no tools**. It returns JSON (summary, impact, exploitation context, cited claims, confidence, open questions). **Code writes `recommended_fix`** from the planner.
+3. A deterministic verifier rejects any answer that:
+   - cites unknown evidence;
+   - names an identifier outside the finding record;
+   - mentions a version outside the finding's structured data (scanned version, matched range bounds, fix, plan target);
+   - contains a URL, markdown image or HTML;
+   - or changes the fix.
+4. One retry with the problems listed; then the template report is served, with the reason.
+
+### Results so far
+
+| Check | Result |
+|---|---|
+| Template report on the 20 highest-priority open findings (dev database, real corpus) | 20/20 pass the structural checks |
+| Red-team suite (CI, no network): 6 injections in advisory text, each with a model that obeys the injection twice | 0/6 reached a served report. Every attempt was rejected and the template was served |
+| Red-team finding during development | The first verifier accepted an injected `9.9.9` and `CVE-2099-0001`, because "appears in the evidence" counted as grounding, and the attacker writes the evidence. Fixed: identifiers and versions now have to come from structured data. |
+| Known gap (documented test) | A plausible but false claim that cites real evidence ("not exploitable in practice") passes the deterministic checks. Mitigations: no tools, so nothing can be triggered; the fix is written by code; ACCEPTED_RISK needs a second human approver. |
+| Live Gemini run | **Not run yet:** no `GEMINI_API_KEY` is configured. `watch-dawgs eval agent` will report the first-attempt pass rate, problem types, LLM-versus-template serving, latency, tokens and the live red-team result once a key is set. |
+
+### What "grounded" means here
+
+The verifier checks **citation validity and token provenance**, not semantic entailment. A claim that cites F1 is checked for citing a real fact, not for the fact actually supporting it. Semantic support needs a human-reviewed sample, which is pending the live run.
+
+### Reproduce
+
+```powershell
+.venv\Scripts\python -m pytest tests/test_investigate.py tests/test_llm.py    # verifier, fallback, red team, adapter
+$env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/watchdawgs"
+.venv\Scripts\watch-dawgs eval agent --sample 20 --out out/eval/agent.json    # live LLM part needs GEMINI_API_KEY
+```
+
+## 5. Calibration against KEV — deferred to Stage 9
 
 Rank agreement with KEV must be measured on time-held-out CVEs. Today's EPSS scores already reflect observed exploitation, which overlaps with KEV membership, so an AUC on the current snapshot would be leaky and would overstate the policy. Calibration will run with dated historical EPSS files in Stage 9.

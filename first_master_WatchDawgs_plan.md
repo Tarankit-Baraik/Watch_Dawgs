@@ -358,9 +358,11 @@ OPEN → TRIAGED → PROPOSED → APPROVED → IN_PROGRESS → FIXED → VERIFIE
 
 ## 11. Investigation agent
 
-### 11.1 Tools
+### 11.1 Tools — cut at Stage 7: the model gets none
 
-All are read-only except one: `get_finding`, `get_asset`, `search_advisories`, `get_advisory`, `get_fix_plan`, `get_attack_context` (post-MVP), and `draft_ticket` (creates a *draft* only). Tools take **only IDs from the finding record**. No argument is ever derived from retrieved text.
+The evidence for one finding is fully determined: its record, the chunks of its matched advisories, the fix plan and the score breakdown. Code therefore assembles it into one prompt (`investigate.build_pack`), and the model gets **no tools and no function calling**. Removing agency removes the excessive-agency threat by construction. The tool allowlist, read-only DB role and step budgets are not needed.
+
+The tools originally planned were `get_finding`, `get_asset`, `search_advisories`, `get_advisory`, `get_fix_plan`, `get_attack_context` and `draft_ticket`. Each maps to code: the pack builder, or the existing ticket API that a human calls.
 
 ### 11.2 Roles
 
@@ -375,6 +377,8 @@ claims: [{text, evidence_ids[]}],
 recommended_fix: {copied verbatim from the deterministic planner},
 confidence, open_questions[]
 ```
+
+As built: the model's schema (`Explanation`) has no `recommended_fix` field. Code adds it from the planner, so it cannot be altered. Gemini runs in JSON mode with Pydantic validation; there is no `responseSchema`, because Pydantic schemas use keywords Gemini rejects.
 
 ### 11.4 Grounding verifier (deterministic, after generation)
 
@@ -438,7 +442,7 @@ What decision does it support? At what timestamp does it run? Which fields are k
 | Threat | Control |
 |---|---|
 | Prompt injection via advisory text (untrusted, attacker-influenced) | Retrieved text is delimited as data. Tool arguments come only from finding-record IDs. |
-| Excessive agency | Tool allowlist per workflow, read-only DB role for agent tools, no network egress from agent tools (the only outbound LLM traffic is the Gemini adapter to its fixed endpoint), step and token budgets |
+| Excessive agency | The investigation model has **no tools**: code assembles the evidence pack and writes the fix. The only outbound LLM traffic is the Gemini adapter to its fixed endpoint. The model's output is data that is verified before it is served; it never triggers actions. |
 | Data sent to a hosted LLM (Gemini free tier) | Data minimization and placeholders (section 11.6): public advisory text and finding fields only; no SBOM files, secrets, internal URLs, app or team names in prompts |
 | Output as an injection sink | Sanitize markdown and HTML in reports and tickets; strip links not in the evidence set |
 | Malicious SBOM upload | Size, type and component-count limits; safe JSON/CSV parsing; reject malformed structures; never execute content |
@@ -574,7 +578,11 @@ Target (from Stage 5), introduced only when needed: `src/watch_dawgs/{api,db,ret
 
 Core and functional work comes first. Each stage ends with a working, tested artifact. Do not start a stage until the previous exit check passes.
 
-**Status on 28 November 2026:** the core slice of Stages 0–4 is built as a CLI, with 96 passing tests and ruff + GitHub Actions CI. A live run on real feeds (KEV 1,808 entries; EPSS 413,901 scores dated 2026-11-27; OSV PyPI 27,109 and Maven 7,268 records) scanned the demo SBOM without npm in 7 s. It produced 140 findings (10 P0), 0 unevaluated ranges and 0 quarantined records. Spot-checked fix versions match the published advisories (Log4j 2.15.0, 2.16.0, 2.17.0 and 2.17.1; Struts 2.3.32; spring-beans 5.3.18; PyYAML 5.3.1 and 5.4). The OSV.dev oracle comparison found 0 false positives in 4,000 queries. The only real misses were legacy PyPI versions. Stage 5 is also done: Postgres, the FastAPI API and the ticket workflow with re-scan verification and an append-only audit trail, with 110 tests passing. Stage 6 is also done: a retrieval corpus of 78k chunks in pgvector, an ablation in which vector + pre-filter won (title → details R@10 0.933; CWE P@10 0.933), and a finding-evidence endpoint, with 121 tests passing. Next is Stage 7 (Gemini investigation agent with grounding).
+**Status on 28 November 2026:** the core slice of Stages 0–4 is built as a CLI, with 96 passing tests and ruff + GitHub Actions CI. A live run on real feeds (KEV 1,808 entries; EPSS 413,901 scores dated 2026-11-27; OSV PyPI 27,109 and Maven 7,268 records) scanned the demo SBOM without npm in 7 s. It produced 140 findings (10 P0), 0 unevaluated ranges and 0 quarantined records. Spot-checked fix versions match the published advisories (Log4j 2.15.0, 2.16.0, 2.17.0 and 2.17.1; Struts 2.3.32; spring-beans 5.3.18; PyYAML 5.3.1 and 5.4). The OSV.dev oracle comparison found 0 false positives in 4,000 queries. The only real misses were legacy PyPI versions. Stage 5 is also done: Postgres, the FastAPI API and the ticket workflow with re-scan verification and an append-only audit trail, with 110 tests passing. Stage 6 is also done: a retrieval corpus of 78k chunks in pgvector, an ablation in which vector + pre-filter won (title → details R@10 0.933; CWE P@10 0.933), and a finding-evidence endpoint, with 121 tests passing. Stage 7 is built:
+- **Design:** an evidence-pack investigation with no tools, a grounding verifier, template fallback, a Gemini REST adapter, and a red team (0/6 injections served), with 158 tests passing.
+- **Pending:** the live Gemini evaluation, which needs the owner's `GEMINI_API_KEY`.
+
+Next is Stage 8 (minimal UI).
 
 ### Stage 0 — Project setup
 
@@ -654,12 +662,24 @@ Core and functional work comes first. Each stage ends with a working, tested art
 
 ### Stage 7 — Investigation agent with grounding
 
-- [ ] Non-LLM template mode first (the baseline).
-- [ ] Gemini adapter per section 11.6 (key from `.env`, rate limiter, retries, response cache, data minimization); `.env.example` with a dummy key; model record (section 4.1).
-- [ ] Tool allowlist over Gemini function calling, read-only DB role, step and token budgets, no network egress from tools.
-- [ ] Pydantic output contract and the deterministic grounding verifier with one retry, then "insufficient evidence".
-- [ ] Red-team suite in CI on fixtures.
-- **Exit:** 0 unauthorized actions on the injection corpus; verifier pass rate and unsupported-claim rate published; LLM vs. template comparison done; with no key set, the app serves template mode and says why.
+- [x] Template mode (`investigate.template_report`): code-written facts plus advisory text quoted with its source. It passes the structural checks on 20/20 real findings.
+- [x] Gemini adapter (`llm.py`), plain REST through the https-only opener, no SDK:
+  - the key travels in the `x-goog-api-key` header and is never logged or echoed in errors;
+  - client-side rate limit (`GEMINI_RPM`, default 10) and a daily cap (`GEMINI_DAILY_LIMIT`, default 200), counted per HTTP attempt;
+  - at most 2 retries on 429/5xx, honouring Retry-After;
+  - temperature 0, JSON mode, a disk response cache;
+  - blocked and empty answers become explicit failures.
+- [x] Model choice: `GEMINI_MODEL`, default `gemini-2.5-flash` (check AI Studio for current free-tier models).
+- [x] Tools cut: the model gets none (section 11.1).
+- [x] Pydantic contract and grounding verifier. Identifiers and versions must come from structured data, never from advisory free text; also no URLs, markdown images or HTML, and the fix is unchanged. One retry with the problems listed, then the template is served with a `fallback_reason`.
+- [x] `POST /api/v1/findings/{id}/investigate?mode=auto|template`. Every run is audited: mode, model, prompt hash, evidence chunk IDs, problems per attempt, and the served report.
+- [x] Red-team suite in CI: 6 injections met by an obedient model, with 0 served. One documented known gap: plausible false claims citing real evidence.
+- [x] `watch-dawgs eval agent`: template check over open findings, plus LLM metrics and a live red team when a key is set.
+- [ ] **Waiting on `GEMINI_API_KEY`:** the live LLM eval (first-attempt pass rate, problem types, LLM vs. template, latency, tokens, live red team) and the model record (section 4.1).
+- [ ] Human-reviewed sample for semantic support of claims; the verifier checks citations and provenance, not entailment.
+- **Exit:**
+  - Met: 0 unauthorized actions (there are no tools, and 0/6 injections were served); no key means template mode with the reason.
+  - Pending a key: published LLM pass rates and the LLM-versus-template comparison.
 
 ### Stage 8 — Minimal UI
 

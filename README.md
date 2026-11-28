@@ -12,7 +12,22 @@ Plan stages 1–5 are built:
 
 - **Search:** an advisory search corpus in pgvector with a finding-evidence endpoint (`watch-dawgs index build`, then `GET /api/v1/findings/{id}/evidence`).
 
-The Gemini agent and the UI come next.
+- **Investigation:** evidence-bound explanations (`POST /api/v1/findings/{id}/investigate`), served by Gemini only when they pass a deterministic grounding verifier, and otherwise by a template.
+
+The UI comes next.
+
+## Gemini (optional)
+
+Create a key in Google AI Studio and set it in your own shell. Never commit it:
+
+```powershell
+$env:GEMINI_API_KEY = "<your key>"
+```
+
+- Optional settings: `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_RPM` (default 10) and `GEMINI_DAILY_LIMIT` (default 200).
+- Without a key, investigations use template mode and say why.
+- Prompts carry only public advisory text and finding facts: no SBOMs, app or team names, or internal URLs. Free-tier terms let Google use submitted content to improve its products.
+- `watch-dawgs eval agent` measures grounding pass rates and runs the red-team set against the live model.
 
 ## Quickstart
 
