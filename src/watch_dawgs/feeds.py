@@ -175,7 +175,7 @@ def _nvd_dir() -> Path:
 
 
 def ingest_nvd(cves, api_key: str | None = None, sleep=time.sleep) -> dict:
-    # shortcut: per-CVE cache files are not content-addressed; move to the nvd_cves table at Stage 5.
+    # shortcut: per-CVE cache files are not content-addressed; use an nvd_cves table if NVD runs at scale.
     d = _nvd_dir()
     d.mkdir(parents=True, exist_ok=True)
     todo = [c for c in sorted(set(cves)) if _CVE.match(c) and not (d / f"{c}.json").exists()]

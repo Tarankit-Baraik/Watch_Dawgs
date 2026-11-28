@@ -177,3 +177,13 @@ def test_major():
     assert major("PyPI", "3.2.1") == (0, 3)
     assert major("Maven", "2.14.1") == 2
     assert major("npm", "4.17.21") == 4
+
+
+def test_npm_coerces_partial_versions_like_node_semver():
+    from watch_dawgs.versions import npm_key
+
+    assert npm_key("13.0") == npm_key("13.0.0") and npm_key("v14") == npm_key("14.0.0")
+    assert npm_key("13.0") < npm_key("13.0.1")
+    assert key_for("npm") is npm_key and key_for("npm", "SEMVER") is semver_key  # SEMVER ranges stay strict
+    with pytest.raises(VersionError):
+        npm_key("13.x")

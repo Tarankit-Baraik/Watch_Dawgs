@@ -172,7 +172,21 @@ def maven_key(v: str):
 
 # --- Dispatch ---
 
-_ECOSYSTEM_KEYS = {"PyPI": pypi_key, "Maven": maven_key, "npm": semver_key, "Go": semver_key}
+_PARTIAL = re.compile(r"^v?(\d+)(?:\.(\d+))?$")
+
+
+def npm_key(v: str) -> tuple:
+    """SemVer, plus node-semver coercion of partial versions ("13.0" -> 13.0.0) seen in npm ECOSYSTEM ranges."""
+    try:
+        return semver_key(v)
+    except VersionError:
+        m = _PARTIAL.match(v.strip())
+        if not m:
+            raise
+        return semver_key(f"{m.group(1)}.{m.group(2) or 0}.0")
+
+
+_ECOSYSTEM_KEYS = {"PyPI": pypi_key, "Maven": maven_key, "npm": npm_key, "Go": semver_key}
 
 
 def key_for(ecosystem: str, range_type: str = "ECOSYSTEM"):

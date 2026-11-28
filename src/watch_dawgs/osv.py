@@ -45,7 +45,7 @@ class OsvIndex:
 
     @classmethod
     def from_zips(cls, paths, wanted: set | None = None) -> "OsvIndex":
-        # shortcut: parses every record in the dump on each scan; replace with Postgres lookups at Stage 5.
+        # shortcut: parses the whole dump per scan (npm adds ~30 s); use indexed Postgres lookups if latency matters.
         idx = cls()
         for path in paths:
             with zipfile.ZipFile(path) as zf:
