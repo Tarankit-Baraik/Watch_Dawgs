@@ -46,7 +46,7 @@ def parse_purl(purl: str) -> tuple[str, str, str | None] | None:
     version = None
     at = rest.rfind("@")
     if at > rest.rfind("/"):  # an '@' after the last '/' separates the version
-        rest, version = rest[:at], unquote(rest[at + 1:])
+        rest, version = rest[:at], unquote(rest[at + 1 :])
     parts = [unquote(p) for p in rest.split("/") if p]
     if eco == "Maven":
         if len(parts) != 2:
@@ -123,8 +123,9 @@ def _from_cyclonedx(p: Path, app, owner_team, criticality, exposure):
         if (eco, name, version) in seen:
             continue
         seen.add((eco, name, version))
-        out.append(Component(app, eco, name, version, purl, _CDX_SCOPES.get(c.get("scope")),
-                             owner_team, criticality, exposure))
+        out.append(
+            Component(app, eco, name, version, purl, _CDX_SCOPES.get(c.get("scope")), owner_team, criticality, exposure)
+        )
     return out, dict(skipped)
 
 
@@ -157,7 +158,17 @@ def _from_csv(p: Path, owner_team, criticality, exposure):
             if eco == "Maven" and name.count(":") != 1:
                 raise SbomError(f"{where}: Maven package must be group:artifact")
             purl_name = name.replace(":", "/") if eco == "Maven" else name
-            out.append(Component((row["app"] or "").strip() or p.stem, eco, name, version,
-                                 f"pkg:{_PURL_TYPE_OF[eco]}/{purl_name}@{version}", scope,
-                                 (row["owner_team"] or "").strip() or owner_team, crit, exp))
+            out.append(
+                Component(
+                    (row["app"] or "").strip() or p.stem,
+                    eco,
+                    name,
+                    version,
+                    f"pkg:{_PURL_TYPE_OF[eco]}/{purl_name}@{version}",
+                    scope,
+                    (row["owner_team"] or "").strip() or owner_team,
+                    crit,
+                    exp,
+                )
+            )
     return out, {}

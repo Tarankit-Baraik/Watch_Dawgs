@@ -9,9 +9,10 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Verify at build time: endpoints, hosting and rate limits change.
@@ -38,8 +39,15 @@ def _manifest() -> Path:
     return data_dir() / "ingest_runs.jsonl"
 
 
+def _open(url: str, headers: dict, timeout: int):
+    # Feed URLs are module constants; file: exists only so tests can serve fixtures.
+    if urllib.parse.urlsplit(url).scheme not in ("https", "file"):
+        raise ValueError(f"refusing non-https feed URL: {url}")
+    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout)  # noqa: S310
+
+
 def _record(run: dict) -> dict:
-    run = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **run}
+    run = {"fetched_at": datetime.now(UTC).isoformat(timespec="seconds"), **run}
     m = _manifest()
     m.parent.mkdir(parents=True, exist_ok=True)
     with m.open("a", encoding="utf-8") as f:
@@ -54,8 +62,7 @@ def _snapshot(source: str, url: str, ext: str, validate) -> dict:
     tmp = dest / ".partial"
     sha, size = hashlib.sha256(), 0
     try:
-        req = urllib.request.Request(url, headers=_UA)
-        with urllib.request.urlopen(req, timeout=300) as r, tmp.open("wb") as f:
+        with _open(url, _UA, 300) as r, tmp.open("wb") as f:
             while chunk := r.read(1 << 20):
                 sha.update(chunk)
                 f.write(chunk)
@@ -73,8 +80,9 @@ def _snapshot(source: str, url: str, ext: str, validate) -> dict:
     else:
         tmp.unlink()
     rel = path.relative_to(data_dir()).as_posix()
-    return _record({"source": source, "url": url, "status": status, "sha256": digest,
-                    "bytes": size, "path": rel, **meta})
+    return _record(
+        {"source": source, "url": url, "status": status, "sha256": digest, "bytes": size, "path": rel, **meta}
+    )
 
 
 def current(source: str) -> dict:
@@ -93,6 +101,7 @@ def current_path(source: str) -> Path:
 
 # --- KEV ---
 
+
 def _validate_kev(path: Path) -> dict:
     vulns = json.loads(path.read_text(encoding="utf-8"))["vulnerabilities"]
     if not vulns or not all(_CVE.match(v["cveID"]) for v in vulns):
@@ -110,6 +119,7 @@ def load_kev() -> dict[str, dict]:
 
 
 # --- EPSS ---
+
 
 def _read_epss(path: Path) -> tuple[dict[str, float], dict]:
     with gzip.open(path, "rt", encoding="utf-8", newline="") as f:
@@ -141,6 +151,7 @@ def load_epss() -> tuple[dict[str, float], dict]:
 
 # --- OSV ---
 
+
 def _validate_osv(path: Path) -> dict:
     with zipfile.ZipFile(path) as zf:
         n = sum(1 for name in zf.namelist() if name.endswith(".json"))
@@ -156,6 +167,7 @@ def ingest_osv(ecosystem: str) -> dict:
 
 
 # --- NVD (per-CVE cache, rate limited) ---
+
 
 def _nvd_dir() -> Path:
     return data_dir() / "raw" / "nvd"
@@ -174,7 +186,7 @@ def ingest_nvd(cves, api_key: str | None = None, sleep=time.sleep) -> dict:
             sleep(delay)
         url = URLS["nvd"].format(cve=cve)
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+            with _open(url, headers, 60) as r:
                 body = r.read()
             json.loads(body)  # validate before caching
         except urllib.error.HTTPError as e:
@@ -188,8 +200,15 @@ def ingest_nvd(cves, api_key: str | None = None, sleep=time.sleep) -> dict:
             raise FeedError(f"nvd: fetch failed for {cve}: {e}") from e
         (d / f"{cve}.json").write_bytes(body)
         fetched += 1
-    return _record({"source": "nvd", "status": "new" if fetched else "unchanged",
-                    "requested": len(todo), "fetched": fetched, "missing": missing})
+    return _record(
+        {
+            "source": "nvd",
+            "status": "new" if fetched else "unchanged",
+            "requested": len(todo),
+            "fetched": fetched,
+            "missing": missing,
+        }
+    )
 
 
 def nvd_score(cve: str) -> float | None:

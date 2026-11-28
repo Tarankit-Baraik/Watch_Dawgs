@@ -37,6 +37,7 @@ def semver_key(v: str) -> tuple:
 
 # --- PEP 440: PyPI ---
 
+
 def pypi_key(v: str) -> Version:
     try:
         return Version(v)

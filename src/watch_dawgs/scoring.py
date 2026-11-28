@@ -28,11 +28,12 @@ def _validate(p: dict) -> None:
             (math.isclose(w["severity"] + w["exploit"], 1.0), "weights must sum to 1"),
             (set(p["exposure"]) == set(EXPOSURES), f"exposure keys must be {EXPOSURES}"),
             (set(p["scope"]) == set(SCOPES), f"scope keys must be {SCOPES}"),
-            (all(0 <= x <= 1 for x in [*w.values(), *p["exposure"].values(), *p["scope"].values()]),
-             "weights and multipliers must be within [0, 1]"),
+            (
+                all(0 <= x <= 1 for x in [*w.values(), *p["exposure"].values(), *p["scope"].values()]),
+                "weights and multipliers must be within [0, 1]",
+            ),
             (100 >= b["P0"] > b["P1"] > b["P2"] > 0, "bands must satisfy 100 >= P0 > P1 > P2 > 0"),
-            (0 <= d["cvss"] <= 10 and 0 <= d["epss"] <= 1 and 0.5 <= d["criticality"] <= 1.0,
-             "defaults out of range"),
+            (0 <= d["cvss"] <= 10 and 0 <= d["epss"] <= 1 and 0.5 <= d["criticality"] <= 1.0, "defaults out of range"),
             (d["exposure"] in EXPOSURES and d["scope"] in SCOPES, "default exposure/scope invalid"),
             (all(0 <= x <= 10 for x in p["ghsa_severity"].values()), "ghsa_severity must be within [0, 10]"),
         ]
@@ -62,8 +63,18 @@ def resolve_cvss(cves, vectors, labels, nvd_score, policy) -> tuple[float | None
     return None, None
 
 
-def score(policy: dict, *, cvss, cvss_source, epss, kev: bool, criticality, exposure, scope,
-          epss_missing_reason: str = "not available") -> dict:
+def score(
+    policy: dict,
+    *,
+    cvss,
+    cvss_source,
+    epss,
+    kev: bool,
+    criticality,
+    exposure,
+    scope,
+    epss_missing_reason: str = "not available",
+) -> dict:
     d, assumptions = policy["defaults"], []
     if cvss is None:
         cvss, cvss_source = d["cvss"], "default"
@@ -105,7 +116,14 @@ def score(policy: dict, *, cvss, cvss_source, epss, kev: bool, criticality, expo
         "band": band,
         "override": override,
         "factors": {"S": round(s, 4), "E": round(e, 4), "V": round(v, 4), "C": round(c, 4)},
-        "inputs": {"cvss": cvss, "cvss_source": cvss_source, "epss": epss, "kev": kev,
-                   "criticality": criticality, "exposure": exposure, "scope": scope},
+        "inputs": {
+            "cvss": cvss,
+            "cvss_source": cvss_source,
+            "epss": epss,
+            "kev": kev,
+            "criticality": criticality,
+            "exposure": exposure,
+            "scope": scope,
+        },
         "assumptions": assumptions,
     }

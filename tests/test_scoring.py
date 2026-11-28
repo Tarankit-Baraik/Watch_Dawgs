@@ -7,8 +7,15 @@ from watch_dawgs.scoring import load_policy, resolve_cvss, score
 
 POLICY = load_policy()
 EPSS_STEPS = [0.0, 0.0004, 0.01, 0.05, 0.2, 0.5, 0.9, 1.0]
-OTHER = list(itertools.product([0.0, 3.1, 7.5, 9.8, 10.0], [False, True], [0.5, 0.75, 1.0],
-                               ["internet", "internal", "isolated"], ["runtime", "dev"]))
+OTHER = list(
+    itertools.product(
+        [0.0, 3.1, 7.5, 9.8, 10.0],
+        [False, True],
+        [0.5, 0.75, 1.0],
+        ["internet", "internal", "isolated"],
+        ["runtime", "dev"],
+    )
+)
 
 
 def s(**kw):
@@ -51,17 +58,34 @@ def test_override_forces_p0_only_when_kev_internet_runtime():
 
 
 def test_missing_inputs_become_explicit_assumptions():
-    b = score(POLICY, cvss=None, cvss_source=None, epss=None, epss_missing_reason="no CVE alias",
-              kev=False, criticality=None, exposure=None, scope=None)
+    b = score(
+        POLICY,
+        cvss=None,
+        cvss_source=None,
+        epss=None,
+        epss_missing_reason="no CVE alias",
+        kev=False,
+        criticality=None,
+        exposure=None,
+        scope=None,
+    )
     assert len(b["assumptions"]) == 5
     assert any("no CVE alias" in a for a in b["assumptions"])
-    assert b["inputs"] == {"cvss": 5.0, "cvss_source": "default", "epss": 0.1, "kev": False,
-                                "criticality": 0.75, "exposure": "internet", "scope": "runtime"}
+    assert b["inputs"] == {
+        "cvss": 5.0,
+        "cvss_source": "default",
+        "epss": 0.1,
+        "kev": False,
+        "criticality": 0.75,
+        "exposure": "internet",
+        "scope": "runtime",
+    }
     assert s()["assumptions"] == []
 
 
-@pytest.mark.parametrize("bad", [dict(criticality=0.2), dict(exposure="dmz"), dict(epss=1.5), dict(cvss=11.0),
-                                 dict(scope="test")])
+@pytest.mark.parametrize(
+    "bad", [dict(criticality=0.2), dict(exposure="dmz"), dict(epss=1.5), dict(cvss=11.0), dict(scope="test")]
+)
 def test_invalid_inputs_rejected(bad):
     with pytest.raises(ValueError):
         s(**bad)

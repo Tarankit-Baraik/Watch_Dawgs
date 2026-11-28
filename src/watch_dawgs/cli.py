@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import feeds
@@ -23,8 +23,9 @@ def _add_asset_args(p: argparse.ArgumentParser) -> None:
 
 
 def _load(a):
-    components, skipped = load_components(a.sbom, app=a.app, owner_team=a.team,
-                                          criticality=a.criticality, exposure=a.exposure)
+    components, skipped = load_components(
+        a.sbom, app=a.app, owner_team=a.team, criticality=a.criticality, exposure=a.exposure
+    )
     ecosystems = sorted({c.ecosystem for c in components})
     wanted = {(c.ecosystem, normalize_name(c.ecosystem, c.name)) for c in components}
     snapshots = {f"osv:{e}": feeds.current(f"osv:{e}") for e in ecosystems}
@@ -65,8 +66,10 @@ def _scan(a) -> int:
     report = run_scan(components, index, kev, epss, policy, nvd_score=feeds.nvd_score)
     snapshots |= {"kev": feeds.current("kev"), "epss": feeds.current("epss")}
     report["meta"] = {
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "sbom": str(a.sbom), "scoring_version": policy["version"], "skipped_components": skipped,
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "sbom": str(a.sbom),
+        "scoring_version": policy["version"],
+        "skipped_components": skipped,
         "epss_score_date": epss_meta.get("score_date"),
         "snapshots": {k: {"sha256": r["sha256"], "fetched_at": r["fetched_at"]} for k, r in snapshots.items()},
     }
@@ -83,11 +86,24 @@ def _print_report(r: dict, top: int) -> None:
     print(fmt.format("#", "BAND", "RISK", "PACKAGE@VERSION", "VULN", "KEV", "EPSS", "CVSS", "CVSS-SRC", "FIX"))
     for i, f in enumerate(r["findings"][:top], 1):
         inp = f["score"]["inputs"]
-        epss = "-" if inp["epss"] is None or any("EPSS" in x for x in f["score"]["assumptions"]) else f"{inp['epss']:.3f}"
+        epss = (
+            "-" if inp["epss"] is None or any("EPSS" in x for x in f["score"]["assumptions"]) else f"{inp['epss']:.3f}"
+        )
         band = f["score"]["band"] + ("!" if f["score"]["override"] else "")
-        print(fmt.format(i, band, f"{f['score']['risk']:.1f}", f"{f['package']}@{f['version']}"[:52],
-                         f["vuln_group"][:20], "yes" if inp["kev"] else "", epss, f"{inp['cvss']:.1f}",
-                         inp["cvss_source"], f["fixed"] or "none known"))
+        print(
+            fmt.format(
+                i,
+                band,
+                f"{f['score']['risk']:.1f}",
+                f"{f['package']}@{f['version']}"[:52],
+                f["vuln_group"][:20],
+                "yes" if inp["kev"] else "",
+                epss,
+                f"{inp['cvss']:.1f}",
+                inp["cvss_source"],
+                f["fixed"] or "none known",
+            )
+        )
     if len(r["findings"]) > top:
         print(f"... {len(r['findings']) - top} more (use --top or --json)")
 
@@ -98,13 +114,17 @@ def _print_report(r: dict, top: int) -> None:
             continue
         flags = [p["status"]] + (["MAJOR"] if p["major_jump"] else [])
         left = f"; still affected by {', '.join(p['remaining_at_target'])}" if p["remaining_at_target"] else ""
-        print(f"  {p['package']} {p['current']} -> {p['target']}  clears {len(p['clears'])}, "
-              f"risk removed {p['risk_removed']:.1f} [{', '.join(flags)}]{left}")
+        print(
+            f"  {p['package']} {p['current']} -> {p['target']}  clears {len(p['clears'])}, "
+            f"risk removed {p['risk_removed']:.1f} [{', '.join(flags)}]{left}"
+        )
 
     s, m = r["stats"], r["meta"]
-    print(f"\n{s['components']} components, {s['findings']} findings {s['by_band']}; "
-          f"{s['with_assumptions']} with assumptions; {s['unevaluated_ranges']} unevaluated ranges; "
-          f"{s['quarantined_records']} quarantined OSV records; skipped {m['skipped_components'] or 'none'}")
+    print(
+        f"\n{s['components']} components, {s['findings']} findings {s['by_band']}; "
+        f"{s['with_assumptions']} with assumptions; {s['unevaluated_ranges']} unevaluated ranges; "
+        f"{s['quarantined_records']} quarantined OSV records; skipped {m['skipped_components'] or 'none'}"
+    )
     print(f"policy {m['scoring_version']}; EPSS score date {m['epss_score_date']}; '!' = KEV override")
 
 

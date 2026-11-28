@@ -2,7 +2,6 @@ import json
 import zipfile
 
 from conftest import index, rec
-
 from watch_dawgs.osv import OsvIndex, match, normalize_name, severity_inputs
 
 LOG4J = "org.apache.logging.log4j:log4j-core"
@@ -44,8 +43,16 @@ def test_limit_bounds_the_range():
 
 
 def test_versions_list_match_with_git_only_ranges():
-    r = {"id": "PYSEC-4", "affected": [{"package": {"ecosystem": "PyPI", "name": "pkg"}, "versions": ["1.0", "1.1"],
-                                        "ranges": [{"type": "GIT", "repo": "https://x", "events": [{"introduced": "abc"}]}]}]}
+    r = {
+        "id": "PYSEC-4",
+        "affected": [
+            {
+                "package": {"ecosystem": "PyPI", "name": "pkg"},
+                "versions": ["1.0", "1.1"],
+                "ranges": [{"type": "GIT", "repo": "https://x", "events": [{"introduced": "abc"}]}],
+            }
+        ],
+    }
     (g,), _ = match(index(r), "PyPI", "pkg", "1.1")
     assert g.match_type == "versions_list" and g.fixed is None
     assert match(index(r), "PyPI", "pkg", "1.2")[0] == []
@@ -95,9 +102,13 @@ def test_pep503_name_normalization():
 
 
 def test_severity_inputs():
-    r = rec("GHSA-x", "pkg", [{"introduced": "0"}], severity=[{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N"},
-                                                               {"type": "CVSS_V4", "score": "CVSS:4.0/AV:N"}],
-            database_specific={"severity": "HIGH"})
+    r = rec(
+        "GHSA-x",
+        "pkg",
+        [{"introduced": "0"}],
+        severity=[{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N"}, {"type": "CVSS_V4", "score": "CVSS:4.0/AV:N"}],
+        database_specific={"severity": "HIGH"},
+    )
     (g,), _ = match(index(r), "PyPI", "pkg", "1.0")
     assert severity_inputs(g) == (["CVSS:3.1/AV:N"], ["HIGH"])
 

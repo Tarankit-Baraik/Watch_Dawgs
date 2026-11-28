@@ -176,21 +176,25 @@ def group_hits(hits: list[Hit], version_key) -> list[Group]:
         ids = sorted({h.record["id"] for h in hs} | {a for h in hs for a in h.record.get("aliases") or []})
         cves = tuple(i for i in ids if i.startswith("CVE-"))
         fixes = [h.fixed for h in hs if h.fixed]
-        groups.append(Group(
-            key=cves[0] if cves else min(h.record["id"] for h in hs),
-            ids=tuple(ids),
-            cves=cves,
-            hits=tuple(hs),
-            fixed=max(fixes, key=version_key) if fixes else None,
-            match_type="range" if any(h.match_type == "range" for h in hs) else "versions_list",
-        ))
+        groups.append(
+            Group(
+                key=cves[0] if cves else min(h.record["id"] for h in hs),
+                ids=tuple(ids),
+                cves=cves,
+                hits=tuple(hs),
+                fixed=max(fixes, key=version_key) if fixes else None,
+                match_type="range" if any(h.match_type == "range" for h in hs) else "versions_list",
+            )
+        )
     return sorted(groups, key=lambda g: g.key)
 
 
 def severity_inputs(group: Group) -> tuple[list[str], list[str]]:
     """CVSS v3 vectors and GHSA severity labels carried by the group's OSV records."""
     vectors = [
-        s["score"] for h in group.hits for s in h.record.get("severity") or []
+        s["score"]
+        for h in group.hits
+        for s in h.record.get("severity") or []
         if s.get("type") == "CVSS_V3" and isinstance(s.get("score"), str)
     ]
     labels = [(h.record.get("database_specific") or {}).get("severity") for h in group.hits]

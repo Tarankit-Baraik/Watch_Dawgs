@@ -20,9 +20,17 @@ def plan_upgrades(findings: list[dict], index: OsvIndex) -> list[dict]:
         key = key_for(eco)
         fixes = [f["fixed"] for f in fs if f["fixed"]]
         if not fixes:
-            plans.append({**base, "target": None, "status": "no_known_fix", "major_jump": None,
-                          "clears": [], "remaining_at_target": sorted(f["vuln_group"] for f in fs),
-                          "risk_removed": 0.0})
+            plans.append(
+                {
+                    **base,
+                    "target": None,
+                    "status": "no_known_fix",
+                    "major_jump": None,
+                    "clears": [],
+                    "remaining_at_target": sorted(f["vuln_group"] for f in fs),
+                    "risk_removed": 0.0,
+                }
+            )
             continue
         target = max(fixes, key=key)
         remaining, _ = match(index, eco, name, target)
@@ -37,13 +45,15 @@ def plan_upgrades(findings: list[dict], index: OsvIndex) -> list[dict]:
             major_jump = major(eco, current) != major(eco, target)
         except VersionError:
             major_jump = None
-        plans.append({
-            **base,
-            "target": target,
-            "status": "clean" if not remaining else "residual",
-            "major_jump": major_jump,
-            "clears": [f["vuln_group"] for f in cleared],
-            "remaining_at_target": sorted(g.key for g in remaining),
-            "risk_removed": round(sum(f["score"]["risk"] for f in cleared), 2),
-        })
+        plans.append(
+            {
+                **base,
+                "target": target,
+                "status": "clean" if not remaining else "residual",
+                "major_jump": major_jump,
+                "clears": [f["vuln_group"] for f in cleared],
+                "remaining_at_target": sorted(g.key for g in remaining),
+                "risk_removed": round(sum(f["score"]["risk"] for f in cleared), 2),
+            }
+        )
     return sorted(plans, key=lambda p: (-p["risk_removed"], p["package"]))

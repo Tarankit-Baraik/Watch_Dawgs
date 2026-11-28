@@ -45,8 +45,10 @@ def test_invalid_feed_rejected_and_recorded(data, monkeypatch):
 def test_epss_snapshot_and_reader(data, monkeypatch):
     src = data / "epss.csv.gz"
     with gzip.open(src, "wt") as f:
-        f.write("#model_version:v2025.03.14,score_date:2025-03-15T00:00:00+0000\n"
-                "cve,epss,percentile\nCVE-2021-44228,0.94358,0.99957\nCVE-2020-28493,0.00213,0.6\n")
+        f.write(
+            "#model_version:v2025.03.14,score_date:2025-03-15T00:00:00+0000\n"
+            "cve,epss,percentile\nCVE-2021-44228,0.94358,0.99957\nCVE-2020-28493,0.00213,0.6\n"
+        )
     monkeypatch.setitem(feeds.URLS, "epss", src.as_uri())
     run = feeds.ingest_epss()
     assert run["score_date"] == "2025-03-15T00:00:00+0000" and run["records"] == 2
@@ -72,8 +74,15 @@ def test_nvd_cache_rate_limit_and_score(data, monkeypatch):
     src = data / "nvd"
     src.mkdir()
     for cve, score in [("CVE-2021-44228", 10.0), ("CVE-2021-45046", 9.0)]:
-        doc = _nvd_doc(("cvssMetricV31", [{"type": "Secondary", "cvssData": {"baseScore": 1.0}},
-                                          {"type": "Primary", "cvssData": {"baseScore": score}}]))
+        doc = _nvd_doc(
+            (
+                "cvssMetricV31",
+                [
+                    {"type": "Secondary", "cvssData": {"baseScore": 1.0}},
+                    {"type": "Primary", "cvssData": {"baseScore": score}},
+                ],
+            )
+        )
         (src / f"{cve}.json").write_text(json.dumps(doc))
     monkeypatch.setitem(feeds.URLS, "nvd", src.as_uri() + "/{cve}.json")
     sleeps = []
@@ -82,3 +91,9 @@ def test_nvd_cache_rate_limit_and_score(data, monkeypatch):
     assert feeds.ingest_nvd(["CVE-2021-44228"], sleep=sleeps.append)["status"] == "unchanged"
     assert feeds.nvd_score("CVE-2021-44228") == 10.0
     assert feeds.nvd_score("CVE-1999-0001") is None
+
+
+def test_non_https_feed_url_refused(monkeypatch):
+    monkeypatch.setitem(feeds.URLS, "kev", "http://example.invalid/kev.json")
+    with pytest.raises(feeds.FeedError, match="non-https"):
+        feeds.ingest_kev()
