@@ -1,0 +1,114 @@
+"""Gemini adapter: parsing, cache, retries, limits. A fake transport replaces the network."""
+
+import urllib.error
+
+import pytest
+
+from watch_dawgs.llm import GeminiClient, LlmUnavailable
+
+OK = {
+    "candidates": [{"content": {"parts": [{"text": '{"summary": "x"}'}]}, "finishReason": "STOP"}],
+    "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 30},
+}
+
+
+@pytest.fixture(autouse=True)
+def data(tmp_path, monkeypatch):
+    monkeypatch.setenv("WATCH_DAWGS_DATA", str(tmp_path / "data"))
+
+
+class Transport:
+    def __init__(self, *responses):
+        self.responses, self.calls = list(responses), []
+
+    def __call__(self, url, headers, body):
+        self.calls.append((url, headers, body))
+        r = self.responses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def http_error(code, retry_after=None):
+    return urllib.error.HTTPError("u", code, "err", {"Retry-After": retry_after} if retry_after else {}, None)
+
+
+def client(transport, sleeps=None, **kw):
+    return GeminiClient(
+        "test-key-123", model="m1", post=transport, sleep=(sleeps if sleeps is not None else []).append, **kw
+    )
+
+
+def test_parses_answer_sends_safe_request_and_caches():
+    t = Transport(OK)
+    c = client(t)
+    reply = c.generate("sys", "prompt")
+    assert (reply.text, reply.cached, reply.usage) == (
+        '{"summary": "x"}',
+        False,
+        {"prompt_tokens": 120, "output_tokens": 30},
+    )
+    url, headers, body = t.calls[0]
+    assert url.endswith("/models/m1:generateContent") and "test-key-123" not in url  # key goes in a header
+    assert headers["x-goog-api-key"] == "test-key-123"
+    assert body["generationConfig"]["temperature"] == 0
+    assert body["generationConfig"]["responseMimeType"] == "application/json"
+    again = c.generate("sys", "prompt")
+    assert again.cached and len(t.calls) == 1  # no second request, no quota spent
+
+
+def test_retries_429_then_succeeds_with_backoff():
+    sleeps = []
+    t = Transport(http_error(429), http_error(503, retry_after="7"), OK)
+    assert client(t, sleeps).generate("s", "p").text
+    assert len(t.calls) == 3 and 2.0 in sleeps and 7.0 in sleeps
+
+
+@pytest.mark.parametrize("error,message", [(http_error(400), "HTTP 400"), (http_error(403), "HTTP 403")])
+def test_client_errors_are_not_retried_and_hide_the_key(error, message):
+    t = Transport(error)
+    with pytest.raises(LlmUnavailable, match=message) as e:
+        client(t).generate("s", "p")
+    assert len(t.calls) == 1 and "test-key-123" not in str(e.value)
+
+
+def test_gives_up_after_three_attempts():
+    t = Transport(http_error(429), http_error(429), http_error(429))
+    with pytest.raises(LlmUnavailable, match="HTTP 429"):
+        client(t).generate("s", "p")
+    assert len(t.calls) == 3
+
+
+@pytest.mark.parametrize(
+    "response,message",
+    [
+        ({"promptFeedback": {"blockReason": "SAFETY"}}, "blocked: SAFETY"),
+        ({"candidates": [{"content": {"parts": []}, "finishReason": "MAX_TOKENS"}]}, "empty answer"),
+    ],
+)
+def test_blocked_or_empty_answers_are_unavailable(response, message):
+    with pytest.raises(LlmUnavailable, match=message):
+        client(Transport(response)).generate("s", "p")
+
+
+def test_daily_limit_counts_attempts():
+    c = client(Transport(OK, OK), daily_limit=1)
+    c.generate("s", "p1")
+    with pytest.raises(LlmUnavailable, match="daily limit"):
+        c.generate("s", "p2")
+
+
+def test_throttle_spaces_requests():
+    sleeps, now = [], [100.0]
+    c = GeminiClient("k", post=Transport(OK, OK), sleep=sleeps.append, clock=lambda: now[0], rpm=10)
+    c.generate("s", "a")
+    now[0] += 1.0
+    c.generate("s", "b")
+    assert sleeps == [pytest.approx(5.0)]  # 6 s interval at 10 requests/minute
+
+
+def test_from_env_without_key_is_none(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert GeminiClient.from_env() is None
+    monkeypatch.setenv("GEMINI_API_KEY", "  ")
+    assert GeminiClient.from_env() is None

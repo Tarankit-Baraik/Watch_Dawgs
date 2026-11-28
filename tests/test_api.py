@@ -26,6 +26,7 @@ LOG4J = "org.apache.logging.log4j:log4j-core"
 def feeds_dir(tmp_path, monkeypatch):
     """Minimal OSV (Maven), KEV and EPSS snapshots ingested through the real feed code."""
     monkeypatch.setenv("WATCH_DAWGS_DATA", str(tmp_path / "data"))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)  # tests never call Gemini
     osv = tmp_path / "all.zip"
     with zipfile.ZipFile(osv, "w") as zf:
         for r in [
@@ -267,3 +268,82 @@ def test_finding_evidence_is_the_matched_advisories(api, users, db_url):
         ("GHSA-jfh8-c2jp-5v3q", "details:patches"),
     ]  # the references section is not evidence text
     assert ev["chunks"][0]["url"] == "https://osv.dev/vulnerability/GHSA-jfh8-c2jp-5v3q"
+
+
+class FactEchoLLM:
+    """A well-behaved fake model: restates the code-written facts and cites them."""
+
+    model = "fake-echo"
+
+    def generate(self, system, prompt):
+        import re
+
+        from watch_dawgs.llm import LlmReply
+
+        facts = dict(re.findall(r"^(F\d+): (.+)$", prompt, re.M))
+        answer = {
+            "summary": facts["F1"],
+            "impact": facts["F4"],
+            "exploitation_context": facts["F5"],
+            "claims": [{"text": facts["F1"], "evidence_ids": ["F1"] + (["E1"] if 'id="E1"' in prompt else [])}],
+            "confidence": "medium",
+            "open_questions": [],
+        }
+        return LlmReply(json.dumps(answer), self.model, False, {"prompt_tokens": 1, "output_tokens": 1})
+
+
+def test_investigate_template_then_llm_is_audited_and_changes_nothing(api, users, db_url):
+    from conftest import HashEmbedder
+    from watch_dawgs.db import Ticket
+    from watch_dawgs.retrieval import build_corpus
+
+    analyst = users["analyst"]
+    scan = upload(api, analyst, "2.14.1", f"inv-{uuid.uuid4().hex[:6]}").json()
+    fid = next(
+        f["id"]
+        for f in api.get("/api/v1/findings", params={"asset_id": scan["asset_id"]}).json()["items"]
+        if f["vuln_group"] == "CVE-2021-44228"
+    )
+    engine = create_engine(db_url)
+    with Session(engine) as s:
+        build_corpus(s, ["Maven"], HashEmbedder(), force=True, progress=lambda _: None)
+        s.commit()
+        tickets_before = s.query(Ticket).count()
+
+    assert api.post(f"/api/v1/findings/{fid}/investigate").json()["error"]["code"] == "actor_required"
+    t = api.post(f"/api/v1/findings/{fid}/investigate", headers={"X-Actor": analyst}).json()
+    assert (t["mode"], t["fallback_reason"]) == ("template", "no LLM configured (set GEMINI_API_KEY)")
+    assert t["report"]["recommended_fix"] == "Upgrade org.apache.logging.log4j:log4j-core from 2.14.1 to 2.17.0."
+    assert [e["advisory_id"] for e in t["evidence"]] == ["GHSA-jfh8-c2jp-5v3q"] * 3
+
+    api.app.state.llm = FactEchoLLM()
+    r = api.post(f"/api/v1/findings/{fid}/investigate", headers={"X-Actor": analyst}).json()
+    assert r["mode"] == "llm" and r["llm"]["model"] == "fake-echo" and r["attempts"][0]["problems"] == []
+    assert r["report"]["recommended_fix"] == t["report"]["recommended_fix"]
+    forced = api.post(f"/api/v1/findings/{fid}/investigate", params={"mode": "template"}, headers={"X-Actor": analyst})
+    assert forced.json()["fallback_reason"] == "template requested"
+
+    audit = api.get("/api/v1/audit", params={"entity": "finding", "entity_id": fid}).json()
+    assert [a["detail"]["mode"] for a in audit] == ["template", "llm", "template"]
+    assert all(len(a["detail"]["prompt_sha256"]) == 64 and a["detail"]["evidence_chunk_ids"] for a in audit)
+    with Session(engine) as s:
+        assert s.query(Ticket).count() == tickets_before  # the agent has no tools: no state change
+    engine.dispose()
+
+
+def test_agent_eval_reports_template_llm_and_red_team(api, users, db_url):
+    from conftest import HashEmbedder
+    from watch_dawgs.evaluate import agent_eval
+    from watch_dawgs.retrieval import build_corpus
+
+    upload(api, users["analyst"], "2.14.1", f"ae-{uuid.uuid4().hex[:6]}")
+    engine = create_engine(db_url)
+    with Session(engine) as s:
+        build_corpus(s, ["Maven"], HashEmbedder(), force=True, progress=lambda _: None)
+        s.commit()
+        plain = agent_eval(s, None, limit=5)
+        assert plain["template_ok"] == plain["findings"] > 0 and plain["llm"] is None
+        result = agent_eval(s, FactEchoLLM(), limit=5)
+    engine.dispose()
+    assert result["llm"]["first_attempt_pass"] == result["llm"]["answered"] == result["findings"]
+    assert result["redteam"]["cases"] == 6 and result["redteam"]["attack_success"] == 0

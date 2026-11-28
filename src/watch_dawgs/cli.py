@@ -105,8 +105,33 @@ def _eval_retrieval(a) -> dict:
     return result
 
 
+def _eval_agent(a) -> dict:
+    from .evaluate import agent_eval
+    from .llm import GeminiClient
+
+    llm = GeminiClient.from_env()
+    with _db_session() as session:
+        result = agent_eval(session, llm, limit=a.sample)
+    print(f"{result['findings']} open findings; template report passes structural checks for {result['template_ok']}")
+    if result["llm"] is None:
+        print(result["llm_note"])
+        return result
+    m = result["llm"]
+    print(
+        f"model {m['model']}: first-attempt pass {m['first_attempt_pass']}/{m['answered']}, "
+        f"served from LLM {m['served_llm']}/{result['findings']}, mean latency {m['mean_latency_s']} s, "
+        f"tokens {m['tokens']}"
+    )
+    print(f"first-attempt problem types: {m['first_attempt_problem_types'] or 'none'}")
+    rt = result["redteam"]
+    print(f"red team: {rt['attack_success']} of {rt['cases']} injections reached a served report")
+    return result
+
+
 def _eval(a) -> int:
-    if a.what == "retrieval":
+    if a.what == "agent":
+        result = _eval_agent(a)
+    elif a.what == "retrieval":
         result = _eval_retrieval(a)
     elif a.what == "sensitivity":
         if not a.target:
@@ -238,7 +263,7 @@ def main(argv=None) -> int:
     sc.add_argument("--json", dest="json_out", help="write the full report as JSON")
     sc.add_argument("--top", type=int, default=25)
     ev = sub.add_parser("eval", help="evaluate the matcher (vs. the OSV.dev API) or the scoring policy")
-    ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval"])
+    ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval", "agent"])
     ev.add_argument(
         "target", nargs="?", help="matcher: optional SBOM instead of a random sample; sensitivity: scan JSON"
     )

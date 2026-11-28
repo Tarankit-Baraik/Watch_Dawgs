@@ -4,6 +4,7 @@ Identity is the `X-Actor` header naming a seeded user.
 shortcut: header identity is not authentication; add real login before any shared deployment.
 """
 
+import hashlib
 import json
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -21,8 +22,10 @@ from starlette.exceptions import HTTPException
 
 from . import __version__, feeds
 from .db import STATES, AdvisoryChunk, Asset, AuditLog, CorpusBuild, Finding, Scan, Ticket, User, make_engine
+from .investigate import build_pack, investigate_pack, render_prompt
+from .llm import GeminiClient
 from .sbom import EXPOSURES, MAX_BYTES, SbomError
-from .workflow import WorkflowError, create_ticket, is_overdue, reopen_expired, scan_upload, transition
+from .workflow import WorkflowError, audit, create_ticket, is_overdue, reopen_expired, scan_upload, transition
 
 Band = Literal["P0", "P1", "P2", "P3"]
 State = Literal[STATES]
@@ -83,6 +86,17 @@ class EvidenceOut(BaseModel):
     finding_id: int
     chunks: list[EvidenceChunk]
     missing_advisories: list[str]
+
+
+class InvestigationOut(BaseModel):
+    finding_id: int
+    mode: Literal["llm", "template"]
+    report: dict
+    llm: dict | None
+    fallback_reason: str | None
+    attempts: list[dict]
+    facts: list[dict]
+    evidence: list[dict]
 
 
 class AssetOut(Out):
@@ -364,6 +378,45 @@ def finding_evidence(session: SessionDep, finding_id: int) -> EvidenceOut:
     )
 
 
+@router.post("/api/v1/findings/{finding_id}/investigate")
+def investigate_finding(
+    request: Request, session: SessionDep, actor: ActorDep, finding_id: int, mode: Literal["auto", "template"] = "auto"
+) -> InvestigationOut:
+    """Evidence-bound explanation. `auto` uses Gemini when GEMINI_API_KEY is set; the answer is served only if
+    it passes the grounding verifier, otherwise the template report is served and `fallback_reason` says why."""
+    finding = _get(session, Finding, finding_id, "finding")
+    if session.scalar(select(func.count()).select_from(CorpusBuild)) == 0:
+        raise WorkflowError(503, "corpus_not_built", "run `watch-dawgs index build` first")
+    pack = build_pack(session, finding)
+    llm = request.app.state.llm if mode == "auto" else None
+    result = investigate_pack(pack, llm)
+    if mode == "template":
+        result["fallback_reason"] = "template requested"
+    audit(
+        session,
+        actor.username,
+        "investigation.created",
+        "finding",
+        finding.id,
+        {
+            "mode": result["mode"],
+            "llm": result["llm"],
+            "fallback_reason": result["fallback_reason"],
+            "prompt_sha256": hashlib.sha256(render_prompt(pack).encode()).hexdigest(),
+            "evidence_chunk_ids": [e["chunk_id"] for e in pack["evidence"]],
+            "attempt_problems": [a["problems"] for a in result["attempts"]],
+            "report": result["report"],
+        },
+    )
+    session.commit()
+    evidence = [
+        {k: e[k] for k in ("id", "chunk_id", "advisory_id", "section")}
+        | {"url": f"https://osv.dev/vulnerability/{e['advisory_id']}"}
+        for e in pack["evidence"]
+    ]
+    return InvestigationOut(finding_id=finding.id, **result, facts=pack["facts"], evidence=evidence)
+
+
 @router.get("/api/v1/plans/{asset_id}")
 def get_plans(session: SessionDep, asset_id: int) -> PlanList:
     _get(session, Asset, asset_id, "asset")
@@ -462,6 +515,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         engine = make_engine(database_url)
         app.state.sessions = sessionmaker(engine, expire_on_commit=False)
+        app.state.llm = GeminiClient.from_env()  # None without GEMINI_API_KEY: template mode
         yield
         engine.dispose()
 
