@@ -1,6 +1,7 @@
 """Inventory input (trust boundary): purl parsing, CycloneDX JSON and CSV into Components."""
 
 import csv
+import io
 import json
 from collections import Counter
 from dataclasses import dataclass
@@ -76,21 +77,35 @@ def load_components(path, *, app=None, owner_team=None, criticality=None, exposu
     size = p.stat().st_size
     if size > MAX_BYTES:
         raise SbomError(f"file too large: {size} bytes (limit {MAX_BYTES})")
+    return parse_inventory(
+        p.read_bytes(), p.name, app=app, owner_team=owner_team, criticality=criticality, exposure=exposure
+    )
+
+
+def parse_inventory(data: bytes, filename: str, *, app=None, owner_team=None, criticality=None, exposure=None):
+    """Parse CSV (by .csv name) or CycloneDX JSON bytes into (components, skipped-counts)."""
+    if len(data) > MAX_BYTES:
+        raise SbomError(f"inventory too large: {len(data)} bytes (limit {MAX_BYTES})")
     _check_asset(criticality, exposure)
-    if p.suffix.lower() == ".csv":
-        return _from_csv(p, owner_team, criticality, exposure)
-    return _from_cyclonedx(p, app, owner_team, criticality, exposure)
-
-
-def _from_cyclonedx(p: Path, app, owner_team, criticality, exposure):
     try:
-        doc = json.loads(p.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise SbomError("inventory is not UTF-8 text") from e
+    stem = filename.split(".", 1)[0] or "inventory"
+    if filename.lower().endswith(".csv"):
+        return _from_csv(text, stem, owner_team, criticality, exposure)
+    return _from_cyclonedx(text, stem, app, owner_team, criticality, exposure)
+
+
+def _from_cyclonedx(text: str, stem: str, app, owner_team, criticality, exposure):
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError as e:
         raise SbomError(f"invalid JSON: {e}") from e
     if not isinstance(doc, dict) or doc.get("bomFormat") != "CycloneDX":
         raise SbomError("not a CycloneDX JSON document (bomFormat must be 'CycloneDX')")
     meta_component = (doc.get("metadata") or {}).get("component") or {}
-    app = app or meta_component.get("name") or p.stem
+    app = app or meta_component.get("name") or stem
 
     out, skipped, seen, visited = [], Counter(), set(), 0
     stack = list(reversed(doc.get("components") or []))
@@ -129,9 +144,9 @@ def _from_cyclonedx(p: Path, app, owner_team, criticality, exposure):
     return out, dict(skipped)
 
 
-def _from_csv(p: Path, owner_team, criticality, exposure):
+def _from_csv(text: str, stem: str, owner_team, criticality, exposure):
     out = []
-    with p.open(newline="", encoding="utf-8") as f:
+    with io.StringIO(text, newline="") as f:
         reader = csv.DictReader(f)
         missing = _CSV_REQUIRED - set(reader.fieldnames or [])
         if missing:
@@ -160,7 +175,7 @@ def _from_csv(p: Path, owner_team, criticality, exposure):
             purl_name = name.replace(":", "/") if eco == "Maven" else name
             out.append(
                 Component(
-                    (row["app"] or "").strip() or p.stem,
+                    (row["app"] or "").strip() or stem,
                     eco,
                     name,
                     version,

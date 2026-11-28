@@ -6,7 +6,11 @@ Deterministic vulnerability triage and remediation planning from SBOMs and publi
 
 ## Status
 
-Core slice (plan stages 1–4, CLI only): ecosystem version comparators (PEP 440, SemVer, Maven), OSV range matching with alias grouping, feed snapshots with a provenance manifest, the versioned scoring policy, and the fix planner. Postgres, API, retrieval, the agent and the UI come next.
+Plan stages 1–5 are built:
+- **CLI core:** ecosystem version comparators (PEP 440, SemVer, Maven), OSV range matching with alias grouping, feed snapshots with a provenance manifest, the versioned scoring policy, the fix planner, and evaluation commands ([docs/evaluation.md](docs/evaluation.md)).
+- **Backend:** Postgres and a FastAPI API with a ticket workflow, re-scan verification and an append-only audit trail.
+
+Retrieval, the Gemini agent and the UI come next.
 
 ## Quickstart
 
@@ -27,6 +31,24 @@ python -m venv .venv
 - `ingest nvd` is rate limited (about 6 s per CVE without a key). Set `NVD_API_KEY` to go faster. It is optional: without it, CVSS falls back to OSV vectors and GHSA labels.
 - Snapshots go to `data/` (ignored by Git), set by `WATCH_DAWGS_DATA`. Every run is logged in `data/ingest_runs.jsonl`.
 - The scoring policy is `src/watch_dawgs/policies/scoring_v1.toml`. Pass `--policy` to try another version.
+
+## API (Postgres + FastAPI)
+
+```powershell
+docker compose up -d db
+$env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/watchdawgs"
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\watch-dawgs users add analyst1 analyst
+.venv\Scripts\watch-dawgs users add approver1 approver
+.venv\Scripts\uvicorn watch_dawgs.api:app --host 127.0.0.1 --port 8000
+```
+
+- Interactive docs: http://127.0.0.1:8000/docs.
+- Upload one asset's inventory as the request body: `POST /api/v1/sboms?exposure=internet&criticality=0.9`, with `Content-Type: application/json` (CycloneDX) or `text/csv`, and `X-Actor: analyst1`.
+- Then use `GET /api/v1/findings`, `GET /api/v1/plans/{asset_id}`, `POST /api/v1/tickets` and `POST /api/v1/tickets/{id}/transition`.
+- `X-Actor` names a seeded user. It is a demo identity, **not authentication**: keep the API on 127.0.0.1.
+- `VERIFIED` is accepted only after a re-scan shows the ticket's findings are gone.
+- The API tests need `$env:TEST_DATABASE_URL` set to a database whose name ends in `_test` (see `.env.example`). Without it they are skipped.
 
 ## Limits
 

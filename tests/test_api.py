@@ -1,0 +1,254 @@
+"""End-to-end API tests against a real Postgres (TEST_DATABASE_URL), with tiny local feed fixtures."""
+
+import gzip
+import json
+import os
+import uuid
+import zipfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from conftest import rec
+from watch_dawgs import feeds
+from watch_dawgs.api import create_app
+from watch_dawgs.db import User
+from watch_dawgs.sbom import MAX_BYTES
+from watch_dawgs.workflow import reopen_expired
+
+ROOT = Path(__file__).resolve().parents[1]
+LOG4J = "org.apache.logging.log4j:log4j-core"
+
+
+@pytest.fixture(scope="session")
+def db_url():
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("set TEST_DATABASE_URL (a database whose name ends in _test) to run API tests")
+    if not (make_url(url).database or "").endswith("_test"):
+        pytest.fail("refusing to reset a database whose name does not end in _test")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    engine.dispose()
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "head")
+    return url
+
+
+@pytest.fixture
+def feeds_dir(tmp_path, monkeypatch):
+    """Minimal OSV (Maven), KEV and EPSS snapshots ingested through the real feed code."""
+    monkeypatch.setenv("WATCH_DAWGS_DATA", str(tmp_path / "data"))
+    osv = tmp_path / "all.zip"
+    with zipfile.ZipFile(osv, "w") as zf:
+        for r in [
+            rec(
+                "GHSA-jfh8-c2jp-5v3q",
+                LOG4J,
+                [{"introduced": "2.0-beta9"}, {"fixed": "2.15.0"}],
+                eco="Maven",
+                aliases=["CVE-2021-44228"],
+            ),
+            rec(
+                "GHSA-7rjr-3q55-vv33",
+                LOG4J,
+                [{"introduced": "2.0-beta9"}, {"fixed": "2.16.0"}],
+                eco="Maven",
+                aliases=["CVE-2021-45046"],
+            ),
+            rec(
+                "GHSA-p6xc-xr62-6r2g",
+                LOG4J,
+                [{"introduced": "2.16.0"}, {"fixed": "2.17.0"}],
+                eco="Maven",
+                aliases=["CVE-2021-45105"],
+            ),
+        ]:
+            zf.writestr(f"{r['id']}.json", json.dumps(r))
+    kev = tmp_path / "kev.json"
+    kev.write_text(json.dumps({"vulnerabilities": [{"cveID": "CVE-2021-44228", "dateAdded": "2021-12-10"}]}))
+    epss = tmp_path / "epss.csv.gz"
+    with gzip.open(epss, "wt") as f:
+        f.write(
+            "#model_version:test,score_date:2026-11-27T00:00:00Z\ncve,epss,percentile\n"
+            "CVE-2021-44228,0.94,0.99\nCVE-2021-45046,0.9,0.99\nCVE-2021-45105,0.6,0.98\n"
+        )
+    for key, path in (("osv", osv), ("kev", kev), ("epss", epss)):
+        monkeypatch.setitem(feeds.URLS, key, path.as_uri())
+    feeds.ingest_osv("Maven")
+    feeds.ingest_kev()
+    feeds.ingest_epss()
+
+
+@pytest.fixture
+def api(db_url, feeds_dir):
+    with TestClient(create_app(db_url)) as client:
+        yield client
+
+
+@pytest.fixture
+def users(db_url):
+    tag = uuid.uuid4().hex[:8]
+    names = {role: f"{role}-{tag}" for role in ("analyst", "approver")}
+    engine = create_engine(db_url)
+    with Session(engine) as s:
+        s.add_all([User(username=n, role=r) for r, n in names.items()])
+        s.commit()
+    engine.dispose()
+    return names
+
+
+def sbom(version):
+    doc = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "components": [{"purl": f"pkg:maven/org.apache.logging.log4j/log4j-core@{version}", "scope": "required"}],
+    }
+    return json.dumps(doc).encode()
+
+
+def upload(api, actor, version, app, **params):
+    return api.post(
+        "/api/v1/sboms",
+        content=sbom(version),
+        params={"app": app, **params},
+        headers={"Content-Type": "application/json", "X-Actor": actor},
+    )
+
+
+def move(api, actor, ticket_id, to, **body):
+    return api.post(f"/api/v1/tickets/{ticket_id}/transition", json={"to": to, **body}, headers={"X-Actor": actor})
+
+
+def test_upload_to_verified_ticket(api, users, db_url):
+    analyst, approver = users["analyst"], users["approver"]
+    app = f"shop-{uuid.uuid4().hex[:6]}"
+
+    r = upload(api, analyst, "2.14.1", app, exposure="internet", criticality=1.0, team="core")
+    assert r.status_code == 201, r.text
+    scan = r.json()
+    assert (scan["new"], scan["resolved"]) == (2, 0)
+    asset_id = scan["asset_id"]
+
+    page = api.get("/api/v1/findings", params={"asset_id": asset_id, "priority": "P0"}).json()
+    assert [f["vuln_group"] for f in page["items"]] == ["CVE-2021-44228"]
+    # fixtures carry no CVSS: 45046 uses the default 5.0 -> 0.35*0.5 + 0.65*sqrt(0.9) = 79.16 (P1)
+    all_open = api.get("/api/v1/findings", params={"asset_id": asset_id}).json()
+    assert [(f["vuln_group"], f["band"], f["risk"]) for f in all_open["items"]] == [
+        ("CVE-2021-44228", "P0", 82.5),  # KEV: 0.35*0.5 + 0.65*1.0
+        ("CVE-2021-45046", "P1", 79.16),
+    ]
+    detail = api.get(f"/api/v1/findings/{page['items'][0]['id']}").json()
+    assert detail["score"]["override"] is True and detail["kev"]["date_added"] == "2021-12-10"
+
+    (plan,) = api.get(f"/api/v1/plans/{asset_id}").json()["plans"]
+    assert plan["target"] == "2.17.0" and len(plan["finding_ids"]) == 2  # 2.16.0 re-verified and bumped
+
+    t = api.post("/api/v1/tickets", json={"finding_ids": plan["finding_ids"]}, headers={"X-Actor": analyst})
+    assert t.status_code == 201, t.text
+    ticket = t.json()
+    assert ticket["state"] == "OPEN" and ticket["band"] == "P0"
+    due = datetime.fromisoformat(ticket["due_at"]) - datetime.fromisoformat(ticket["created_at"])
+    assert due == timedelta(days=7)
+    dup = api.post("/api/v1/tickets", json={"finding_ids": plan["finding_ids"]}, headers={"X-Actor": analyst})
+    assert dup.json()["error"]["code"] == "already_ticketed"
+
+    tid = ticket["id"]
+    assert move(api, analyst, tid, "TRIAGED").status_code == 200
+    assert move(api, analyst, tid, "PROPOSED").status_code == 200
+    assert move(api, analyst, tid, "APPROVED").json()["error"]["code"] == "role_required"
+    assert move(api, approver, tid, "APPROVED").status_code == 200
+    assert move(api, analyst, tid, "IN_PROGRESS").status_code == 200
+    assert move(api, analyst, tid, "FIXED").status_code == 200
+    blocked = move(api, analyst, tid, "VERIFIED")
+    assert (blocked.status_code, blocked.json()["error"]["code"]) == (409, "not_verified")
+
+    rescan = upload(api, analyst, "2.17.0", app).json()
+    assert (rescan["new"], rescan["resolved"]) == (0, 2)
+    done = move(api, analyst, tid, "VERIFIED")
+    assert done.status_code == 200 and done.json()["state"] == "VERIFIED"
+    assert [e["to_state"] for e in done.json()["events"]] == [
+        "OPEN",
+        "TRIAGED",
+        "PROPOSED",
+        "APPROVED",
+        "IN_PROGRESS",
+        "FIXED",
+        "VERIFIED",
+    ]
+    assert move(api, analyst, tid, "OPEN").status_code == 409
+
+    audit = api.get("/api/v1/audit", params={"entity": "ticket", "entity_id": tid}).json()
+    assert len(audit) == 7 and {a["actor"] for a in audit} == {analyst, approver}
+
+    engine = create_engine(db_url)
+    with pytest.raises(DBAPIError, match="append-only"), engine.begin() as conn:
+        conn.execute(text("UPDATE audit_log SET actor = 'tampered'"))
+    engine.dispose()
+
+
+def test_accepted_risk_needs_second_person_and_expires(api, users, db_url):
+    analyst, approver = users["analyst"], users["approver"]
+    scan = upload(api, analyst, "2.14.1", f"svc-{uuid.uuid4().hex[:6]}").json()
+    ids = [f["id"] for f in api.get("/api/v1/findings", params={"asset_id": scan["asset_id"]}).json()["items"]]
+    mine = api.post("/api/v1/tickets", json={"finding_ids": ids[:1]}, headers={"X-Actor": approver}).json()["id"]
+    theirs = api.post("/api/v1/tickets", json={"finding_ids": ids[1:]}, headers={"X-Actor": analyst}).json()["id"]
+    expiry = datetime.now(UTC) + timedelta(days=30)
+    accept = {"reason": "WAF rule blocks the JNDI lookup path", "expires_at": expiry.isoformat()}
+    for tid in (mine, theirs):
+        assert move(api, analyst, tid, "TRIAGED").status_code == 200
+
+    assert move(api, approver, mine, "ACCEPTED_RISK", **accept).json()["error"]["code"] == "self_approval"
+    assert move(api, analyst, theirs, "ACCEPTED_RISK", **accept).json()["error"]["code"] == "role_required"
+    assert move(api, approver, theirs, "ACCEPTED_RISK").json()["error"]["code"] == "reason_required"
+    accepted = move(api, approver, theirs, "ACCEPTED_RISK", **accept)
+    assert accepted.status_code == 200 and accepted.json()["overdue"] is False
+
+    engine = create_engine(db_url)  # jump past the expiry instead of waiting 30 days
+    with Session(engine) as s:
+        assert reopen_expired(s, expiry + timedelta(seconds=1)) >= 1
+        s.commit()
+    engine.dispose()
+    reopened = api.get(f"/api/v1/tickets/{theirs}").json()
+    assert reopened["state"] == "OPEN" and reopened["expires_at"] is None
+    assert reopened["events"][-1] | {"at": None} == {
+        "from_state": "ACCEPTED_RISK",
+        "to_state": "OPEN",
+        "actor": "system",
+        "at": None,
+        "reason": "accepted risk expired",
+    }
+
+
+def test_input_validation_and_error_shape(api, users):
+    analyst = users["analyst"]
+    r = api.post("/api/v1/sboms", content=b"{}", headers={"Content-Type": "application/json"})
+    assert (r.status_code, r.json()["error"]["code"]) == (401, "actor_required")
+    r = api.post("/api/v1/sboms", content=b"x", headers={"Content-Type": "text/plain", "X-Actor": analyst})
+    assert r.status_code == 415
+    r = api.post(
+        "/api/v1/sboms", content=b"{not json", headers={"Content-Type": "application/json", "X-Actor": analyst}
+    )
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_inventory")
+    r = api.post(
+        "/api/v1/sboms",
+        content=b" " * (MAX_BYTES + 1),
+        headers={"Content-Type": "application/json", "X-Actor": analyst},
+    )
+    assert r.status_code == 413
+    r = upload(api, analyst, "2.14.1", "x", criticality=2)
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_request")
+    assert api.get("/api/v1/findings", params={"limit": 1000}).status_code == 422
+    assert api.get("/api/v1/tickets/999999").json()["error"]["code"] == "ticket_not_found"
+    assert api.get("/nope").json()["error"]["code"] == "http_error"
+    assert api.get("/health").json()["status"] == "ok"

@@ -4,14 +4,13 @@ import argparse
 import json
 import os
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 from . import feeds
 from .evaluate import DRIFT_CAUSES, matcher_eval, sample_queries, sensitivity
-from .osv import OsvIndex, match, normalize_name
+from .osv import OsvIndex, match
 from .sbom import EXPOSURES, load_components
-from .scan import run_scan
+from .scan import build_index, scan_components
 from .scoring import load_policy
 
 
@@ -21,17 +20,6 @@ def _add_asset_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--team", help="owner team")
     p.add_argument("--criticality", type=float, help="asset criticality, 0.5-1.0")
     p.add_argument("--exposure", choices=EXPOSURES)
-
-
-def _load(a):
-    components, skipped = load_components(
-        a.sbom, app=a.app, owner_team=a.team, criticality=a.criticality, exposure=a.exposure
-    )
-    ecosystems = sorted({c.ecosystem for c in components})
-    wanted = {(c.ecosystem, normalize_name(c.ecosystem, c.name)) for c in components}
-    snapshots = {f"osv:{e}": feeds.current(f"osv:{e}") for e in ecosystems}
-    index = OsvIndex.from_zips([feeds.data_dir() / r["path"] for r in snapshots.values()], wanted)
-    return components, skipped, index, snapshots
 
 
 def _ingest(a) -> int:
@@ -45,8 +33,8 @@ def _ingest(a) -> int:
     else:  # nvd: fetch CVEs that the SBOM's matches reference
         if len(a.args) != 1:
             raise ValueError("usage: watch-dawgs ingest nvd <sbom>")
-        a.sbom, a.app, a.team, a.criticality, a.exposure = a.args[0], None, None, None, None
-        components, _, index, _ = _load(a)
+        components, _ = load_components(a.args[0])
+        index, _ = build_index(components)
         cves = {cve for c in components for g in match(index, c.ecosystem, c.name, c.version)[0] for cve in g.cves}
         print(f"nvd: {len(cves)} CVEs referenced; fetching uncached ones (rate limited)...")
         print(_run_line(feeds.ingest_nvd(cves, api_key=os.environ.get("NVD_API_KEY"))))
@@ -60,20 +48,11 @@ def _run_line(run: dict) -> str:
 
 
 def _scan(a) -> int:
-    components, skipped, index, snapshots = _load(a)
-    kev = feeds.load_kev()
-    epss, epss_meta = feeds.load_epss()
-    policy = load_policy(a.policy)
-    report = run_scan(components, index, kev, epss, policy, nvd_score=feeds.nvd_score)
-    snapshots |= {"kev": feeds.current("kev"), "epss": feeds.current("epss")}
-    report["meta"] = {
-        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "sbom": str(a.sbom),
-        "scoring_version": policy["version"],
-        "skipped_components": skipped,
-        "epss_score_date": epss_meta.get("score_date"),
-        "snapshots": {k: {"sha256": r["sha256"], "fetched_at": r["fetched_at"]} for k, r in snapshots.items()},
-    }
+    components, skipped = load_components(
+        a.sbom, app=a.app, owner_team=a.team, criticality=a.criticality, exposure=a.exposure
+    )
+    report = scan_components(components, skipped, a.policy)
+    report["meta"]["sbom"] = str(a.sbom)
     _print_report(report, a.top)
     if a.json_out:
         Path(a.json_out).parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +159,27 @@ def _print_report(r: dict, top: int) -> None:
     print(f"policy {m['scoring_version']}; EPSS score date {m['epss_score_date']}; '!' = KEV override")
 
 
+def _users(a) -> int:
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from .db import User, make_engine
+
+    with Session(make_engine()) as session:
+        if a.action == "list":
+            for u in session.scalars(select(User).order_by(User.username)):
+                print(f"{u.username}\t{u.role}")
+            return 0
+        if not (a.username and a.role):
+            raise ValueError("usage: watch-dawgs users add <username> <analyst|approver|admin>")
+        if session.scalar(select(User).where(User.username == a.username)):
+            raise ValueError(f"user {a.username!r} already exists")
+        session.add(User(username=a.username, role=a.role))
+        session.commit()
+    print(f"added {a.username} ({a.role})")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="watch-dawgs", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -202,10 +202,14 @@ def main(argv=None) -> int:
     ev.add_argument("--delta", type=float, default=0.1)
     ev.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
     ev.add_argument("--out", help="write the full result as JSON")
+    us = sub.add_parser("users", help="manage API users (needs DATABASE_URL)")
+    us.add_argument("action", choices=["add", "list"])
+    us.add_argument("username", nargs="?")
+    us.add_argument("role", nargs="?", choices=["analyst", "approver", "admin"])
     a = p.parse_args(argv)
     try:
-        return {"ingest": _ingest, "scan": _scan, "eval": _eval}[a.cmd](a)
-    except (feeds.FeedError, ValueError, OSError) as e:
+        return {"ingest": _ingest, "scan": _scan, "eval": _eval, "users": _users}[a.cmd](a)
+    except (feeds.FeedError, ValueError, OSError, RuntimeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 
