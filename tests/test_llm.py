@@ -29,8 +29,11 @@ class Transport:
         return r
 
 
-def http_error(code, retry_after=None):
-    return urllib.error.HTTPError("u", code, "err", {"Retry-After": retry_after} if retry_after else {}, None)
+def http_error(code, retry_after=None, body=None):
+    import io
+
+    headers = {"Retry-After": retry_after} if retry_after else {}
+    return urllib.error.HTTPError("u", code, "err", headers, io.BytesIO(body) if body else None)
 
 
 def client(transport, sleeps=None, **kw):
@@ -57,11 +60,21 @@ def test_parses_answer_sends_safe_request_and_caches():
     assert again.cached and len(t.calls) == 1  # no second request, no quota spent
 
 
-def test_retries_429_then_succeeds_with_backoff():
+def test_retries_503_and_rate_limited_429_with_server_delay():
     sleeps = []
-    t = Transport(http_error(429), http_error(503, retry_after="7"), OK)
+    per_minute = http_error(
+        429, body=b'{"error": {"details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "3s"}]}}'
+    )
+    t = Transport(http_error(503), per_minute, OK)
     assert client(t, sleeps).generate("s", "p").text
-    assert len(t.calls) == 3 and 2.0 in sleeps and 7.0 in sleeps
+    assert len(t.calls) == 3 and 2.0 in sleeps and 3.0 in sleeps  # plus the 6 s throttle spacing
+
+
+def test_quota_exhausted_429_is_not_retried():
+    t = Transport(http_error(429, body=b'{"error": {"message": "You exceeded your current quota"}}'))
+    with pytest.raises(LlmUnavailable, match="exceeded your current quota"):
+        client(t).generate("s", "p")
+    assert len(t.calls) == 1  # retrying would only spend more quota
 
 
 @pytest.mark.parametrize("error,message", [(http_error(400), "HTTP 400"), (http_error(403), "HTTP 403")])
@@ -73,8 +86,8 @@ def test_client_errors_are_not_retried_and_hide_the_key(error, message):
 
 
 def test_gives_up_after_three_attempts():
-    t = Transport(http_error(429), http_error(429), http_error(429))
-    with pytest.raises(LlmUnavailable, match="HTTP 429"):
+    t = Transport(http_error(503), http_error(503), http_error(503))
+    with pytest.raises(LlmUnavailable, match="HTTP 503"):
         client(t).generate("s", "p")
     assert len(t.calls) == 3
 

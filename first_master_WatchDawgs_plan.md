@@ -190,6 +190,14 @@ Record for the chosen Gemini model:
 - Results on the project's own eval set.
 - Latency (p50 and p95) and the quota spent per eval run.
 
+**Recorded 28 Nov 2026:**
+
+- **Model:** `gemini-3.5-flash` (REST `v1beta`). It is the only Flash candidate that answered promptly (2.4 s probe). `gemini-2.5-flash` is retired for new users (HTTP 404).
+- **Free-tier quota:** exhausted after about a dozen investigations in one evening (HTTP 429 "exceeded your current quota"). Google does not expose the exact limits through the API, so check AI Studio's rate-limit page.
+- **Latency:** 2–108 s per answer.
+- **Tokens:** one investigation is about 1.1k (≈1,090 in, plus output and thinking).
+- **Data use:** free-tier terms allow Google to use prompts, so prompts carry public advisory text and code-written facts only.
+
 Start with the smallest Flash-class model that passes the grounding eval. Re-run the eval whenever Google changes or retires that model. If there is no key, the quota is used up or the API fails, the app serves the **non-LLM baseline mode** (templates over retrieved evidence). No paid key is ever required.
 
 ---
@@ -676,7 +684,12 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 - [x] `POST /api/v1/findings/{id}/investigate?mode=auto|template`. Every run is audited: mode, model, prompt hash, evidence chunk IDs, problems per attempt, and the served report.
 - [x] Red-team suite in CI: 6 injections met by an obedient model, with 0 served. One documented known gap: plausible false claims citing real evidence.
 - [x] `watch-dawgs eval agent`: template check over open findings, plus LLM metrics and a live red team when a key is set.
-- [ ] **Waiting on `GEMINI_API_KEY`:** the live LLM eval (first-attempt pass rate, problem types, LLM vs. template, latency, tokens, live red team) and the model record (section 4.1).
+- [x] First live run with `gemini-3.5-flash` (`docs/evaluation.md` §4):
+  - 2/20 answered, both verified on the first attempt;
+  - 18 fell back to the template (11 on HTTP 429 quota, 5 on 503, 2 on timeouts);
+  - live red team inconclusive, because no answers came back;
+  - fixes from it: other-branch versions from structured range data, version equality under the ecosystem ordering, no blind 429 retries, a 240 s proxy timeout.
+- [ ] Rerun the live eval after the free-tier quota resets, to get real pass rates and a live red team.
 - [ ] Human-reviewed sample for semantic support of claims; the verifier checks citations and provenance, not entailment.
 - **Exit:**
   - Met: 0 unauthorized actions (there are no tools, and 0/6 injections were served); no key means template mode with the reason.

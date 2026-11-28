@@ -162,7 +162,16 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 | Red-team suite (CI, no network): 6 injections in advisory text, each with a model that obeys the injection twice | 0/6 reached a served report. Every attempt was rejected and the template was served |
 | Red-team finding during development | The first verifier accepted an injected `9.9.9` and `CVE-2099-0001`, because "appears in the evidence" counted as grounding, and the attacker writes the evidence. Fixed: identifiers and versions now have to come from structured data. |
 | Known gap (documented test) | A plausible but false claim that cites real evidence ("not exploitable in practice") passes the deterministic checks. Mitigations: no tools, so nothing can be triggered; the fix is written by code; ACCEPTED_RISK needs a second human approver. |
-| Live Gemini run | **Not run yet:** no `GEMINI_API_KEY` is configured. `watch-dawgs eval agent` will report the first-attempt pass rate, problem types, LLM-versus-template serving, latency, tokens and the live red-team result once a key is set. |
+| Live Gemini run (28 Nov 2026, `gemini-3.5-flash`, top 20 open findings) | **2 of 20 answered**; both passed verification on the first attempt. Only one was a unique call: the other was the same Struts CVE on the second asset, served from cache in 0.01 s. The other 18 fell back to the template: 11 on HTTP 429 (free-tier quota exhausted), 5 on HTTP 503 (model overloaded), 2 on 60 s timeouts. Latency was p50 18 s, p90 78 s, max 108 s. One answered call used 1,147 tokens. |
+| Live red team | **Inconclusive.** All 6 injected packs were served as the template with nothing leaked, but only because no live answer came back (quota). The CI suite with an obedient fake model remains the evidence for the control. |
+| Earlier manual run (spring-beans, CVE-2022-22965) | The first answer was rejected for `5.2.20`. That is a legitimate other-branch fix quoted from the advisory, but it sat outside the matched interval. Fixed: findings now carry every range bound of their matched records, the prompt lists them as a fact, and versions are compared under the ecosystem's ordering (`5.2.20` == `5.2.20.RELEASE`). |
+
+### Operational findings from the live run
+
+- `gemini-2.5-flash` returns HTTP 404 ("no longer available to new users"). The default is now `gemini-3.5-flash`, which answered a probe in 2.4 s. `gemini-3.8-flash` timed out at 90 s, and `gemini-flash-latest` returned 503.
+- The free-tier quota ran out after about a dozen investigations. The adapter's retries on 429 made that worse, with 80 HTTP attempts recorded. A 429 is now retried only when Google sends a short retry delay (a per-minute limit); otherwise it fails fast.
+- Latency reached 108 s, while the Next.js proxy cut requests at about 30 s. The proxy timeout is now 240 s.
+- **Rerun** `watch-dawgs eval agent` after the daily quota resets, before quoting pass rates. Two answers are not a rate.
 
 ### What "grounded" means here
 

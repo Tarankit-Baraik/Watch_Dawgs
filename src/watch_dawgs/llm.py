@@ -33,6 +33,28 @@ class LlmReply:
     usage: dict
 
 
+def _error_body(e: urllib.error.HTTPError) -> dict:
+    try:
+        error = json.loads(e.read() or b"{}").get("error", {})
+    except (ValueError, OSError, AttributeError):
+        return {}
+    return error if isinstance(error, dict) else {}
+
+
+def _retry_delay(e: urllib.error.HTTPError, error: dict) -> float | None:
+    """Seconds to wait from a Retry-After header or a google.rpc.RetryInfo detail ("37s"), if given."""
+    header = e.headers.get("Retry-After") if e.headers else None
+    if header and header.isdigit():
+        return float(header)
+    for detail in error.get("details") or []:
+        if isinstance(detail, dict) and str(detail.get("@type", "")).endswith("RetryInfo"):
+            try:
+                return float(str(detail.get("retryDelay", "")).rstrip("s"))
+            except ValueError:
+                return None
+    return None
+
+
 def _post(url: str, headers: dict, body: dict, timeout: int = 60) -> dict:
     with feeds.open_url(url, headers, timeout, json.dumps(body).encode()) as r:
         return json.loads(r.read())
@@ -103,23 +125,18 @@ class GeminiClient:
             try:
                 return self._post(url, headers, body)
             except urllib.error.HTTPError as e:
-                if e.code not in (429, 500, 502, 503, 504) or attempt == 2:
-                    raise LlmUnavailable(
-                        f"HTTP {e.code} from Gemini{self._reason(e)}"
-                    ) from None  # never echo the request
-                retry_after = e.headers.get("Retry-After") if e.headers else None
-                self._sleep(float(retry_after) if retry_after and retry_after.isdigit() else 2.0 * 2**attempt)
+                error = _error_body(e)
+                delay = _retry_delay(e, error)
+                # A 429 is retried only with a short server-given delay (per-minute limit). Without one it
+                # means the quota is spent, and retrying only burns more of it.
+                retriable = e.code in (500, 502, 503, 504) or (e.code == 429 and delay is not None and delay <= 60)
+                if not retriable or attempt == 2:
+                    message = (error.get("message") or "")[:200].replace(self._key, "<redacted>")
+                    raise LlmUnavailable(f"HTTP {e.code} from Gemini" + (f": {message}" if message else "")) from None
+                self._sleep(delay if delay is not None else 2.0 * 2**attempt)
             except (urllib.error.URLError, OSError, ValueError) as e:
                 raise LlmUnavailable(f"network error: {type(e).__name__}") from None
         raise LlmUnavailable("retries exhausted")  # unreachable; keeps the type checker honest
-
-    def _reason(self, e: urllib.error.HTTPError) -> str:
-        """Google's error message (e.g. a retired model), shortened, with the key redacted just in case."""
-        try:
-            message = json.loads(e.read() or b"{}").get("error", {}).get("message", "")
-        except (ValueError, OSError, AttributeError):
-            return ""
-        return f": {message[:200].replace(self._key, '<redacted>')}" if message else ""
 
     def _throttle(self) -> None:
         now = self._clock()
