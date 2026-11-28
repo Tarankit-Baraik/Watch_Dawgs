@@ -112,3 +112,13 @@ def test_from_env_without_key_is_none(monkeypatch):
     assert GeminiClient.from_env() is None
     monkeypatch.setenv("GEMINI_API_KEY", "  ")
     assert GeminiClient.from_env() is None
+
+
+def test_error_reason_is_passed_on_with_the_key_redacted():
+    import io
+
+    body = b'{"error": {"code": 404, "message": "models/m1 is no longer available. key=test-key-123"}}'
+    err = urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO(body))
+    with pytest.raises(LlmUnavailable) as e:
+        client(Transport(err)).generate("s", "p")
+    assert str(e.value) == "HTTP 404 from Gemini: models/m1 is no longer available. key=<redacted>"

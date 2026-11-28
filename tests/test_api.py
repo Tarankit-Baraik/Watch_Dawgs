@@ -142,6 +142,7 @@ def test_upload_to_verified_ticket(api, users, db_url):
     assert t.status_code == 201, t.text
     ticket = t.json()
     assert ticket["state"] == "OPEN" and ticket["band"] == "P0"
+    assert ticket["next_states"] == ["FALSE_POSITIVE", "NOT_APPLICABLE", "TRIAGED"]
     due = datetime.fromisoformat(ticket["due_at"]) - datetime.fromisoformat(ticket["created_at"])
     assert due == timedelta(days=7)
     dup = api.post("/api/v1/tickets", json={"finding_ids": plan["finding_ids"]}, headers={"X-Actor": analyst})

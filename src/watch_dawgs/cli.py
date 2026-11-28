@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from . import feeds
+from .config import load_dotenv
 from .evaluate import DRIFT_CAUSES, matcher_eval, sample_queries, sensitivity
 from .osv import OsvIndex, match
 from .sbom import EXPOSURES, load_components
@@ -252,6 +253,7 @@ def _users(a) -> int:
 
 
 def main(argv=None) -> int:
+    load_dotenv()  # .env fills only variables the shell has not set
     p = argparse.ArgumentParser(prog="watch-dawgs", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
     ing = sub.add_parser("ingest", help="download and snapshot a feed")

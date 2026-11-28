@@ -21,11 +21,21 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException
 
 from . import __version__, feeds
+from .config import load_dotenv
 from .db import STATES, AdvisoryChunk, Asset, AuditLog, CorpusBuild, Finding, Scan, Ticket, User, make_engine
 from .investigate import build_pack, investigate_pack, render_prompt
 from .llm import GeminiClient
 from .sbom import EXPOSURES, MAX_BYTES, SbomError
-from .workflow import WorkflowError, audit, create_ticket, is_overdue, reopen_expired, scan_upload, transition
+from .workflow import (
+    TRANSITIONS,
+    WorkflowError,
+    audit,
+    create_ticket,
+    is_overdue,
+    reopen_expired,
+    scan_upload,
+    transition,
+)
 
 Band = Literal["P0", "P1", "P2", "P3"]
 State = Literal[STATES]
@@ -160,6 +170,7 @@ class TicketOut(Out):
     expires_at: datetime | None
     reason: str | None
     finding_ids: list[int]
+    next_states: list[str]  # legal transitions from the current state (server-side state machine)
 
 
 class TicketDetail(TicketOut):
@@ -229,6 +240,7 @@ def _ticket_out(t: Ticket, now: datetime, detail: bool = False) -> TicketOut:
         expires_at=t.expires_at,
         reason=t.reason,
         finding_ids=[f.id for f in t.findings],
+        next_states=sorted(TRANSITIONS[t.state]),
     )
     if not detail:
         return TicketOut(**base)
@@ -513,6 +525,8 @@ def _error(status: int, code: str, message: str, details=None) -> JSONResponse:
 def create_app(database_url: str | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if database_url is None:  # live server: read .env; tests pass a URL and never load it
+            load_dotenv()
         engine = make_engine(database_url)
         app.state.sessions = sessionmaker(engine, expire_on_commit=False)
         app.state.llm = GeminiClient.from_env()  # None without GEMINI_API_KEY: template mode

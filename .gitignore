@@ -6,3 +6,10 @@ __pycache__/
 # feed snapshots, quarantine and manifests are reproducible via `watch-dawgs ingest`
 data/
 out/
+
+# web app
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+.env*.local

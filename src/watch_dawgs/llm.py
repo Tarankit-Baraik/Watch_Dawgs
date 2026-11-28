@@ -102,12 +102,22 @@ class GeminiClient:
                 return self._post(url, headers, body)
             except urllib.error.HTTPError as e:
                 if e.code not in (429, 500, 502, 503, 504) or attempt == 2:
-                    raise LlmUnavailable(f"HTTP {e.code} from Gemini") from None  # never echo the request
+                    raise LlmUnavailable(
+                        f"HTTP {e.code} from Gemini{self._reason(e)}"
+                    ) from None  # never echo the request
                 retry_after = e.headers.get("Retry-After") if e.headers else None
                 self._sleep(float(retry_after) if retry_after and retry_after.isdigit() else 2.0 * 2**attempt)
             except (urllib.error.URLError, OSError, ValueError) as e:
                 raise LlmUnavailable(f"network error: {type(e).__name__}") from None
         raise LlmUnavailable("retries exhausted")  # unreachable; keeps the type checker honest
+
+    def _reason(self, e: urllib.error.HTTPError) -> str:
+        """Google's error message (e.g. a retired model), shortened, with the key redacted just in case."""
+        try:
+            message = json.loads(e.read() or b"{}").get("error", {}).get("message", "")
+        except (ValueError, OSError, AttributeError):
+            return ""
+        return f": {message[:200].replace(self._key, '<redacted>')}" if message else ""
 
     def _throttle(self) -> None:
         now = self._clock()
