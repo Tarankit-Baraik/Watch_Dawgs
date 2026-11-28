@@ -7,19 +7,23 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
+    Computed,
     DateTime,
     Float,
     ForeignKey,
+    Index,
     String,
     Table,
     Text,
     UniqueConstraint,
+    cast,
     create_engine,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.types import UserDefinedType
 
 ROLES = ("analyst", "approver", "admin")
 STATES = (
@@ -159,6 +163,76 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(String(32))
     entity_id: Mapped[int]
     detail: Mapped[dict]
+
+
+EMBED_DIM = 384
+
+
+class Vector(UserDefinedType):
+    """pgvector column; values are lists of floats."""
+
+    cache_ok = True
+
+    def __init__(self, dim: int):
+        self.dim = dim
+
+    def get_col_spec(self, **kw) -> str:
+        return f"vector({self.dim})"
+
+    def bind_expression(self, bindvalue):
+        return cast(bindvalue, self)
+
+    def bind_processor(self, dialect):
+        return lambda v: None if v is None else "[" + ",".join(f"{x:.7g}" for x in v) + "]"
+
+    def result_processor(self, dialect, coltype):
+        return lambda v: None if v is None else [float(x) for x in v.strip("[]").split(",")]
+
+
+class Advisory(Base):
+    """One OSV record from a snapshot, for retrieval. Rebuilt wholesale by `watch-dawgs index build`."""
+
+    __tablename__ = "advisories"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    ecosystem: Mapped[str] = mapped_column(String(16))
+    vuln_group: Mapped[str] = mapped_column(String(100), index=True)
+    packages: Mapped[list]
+    aliases: Mapped[list]
+    cwes: Mapped[list]
+    summary: Mapped[str] = mapped_column(Text)
+    published: Mapped[str | None] = mapped_column(String(40))
+    modified: Mapped[str | None] = mapped_column(String(40))
+    references: Mapped[list]
+    snapshot_sha256: Mapped[str] = mapped_column(String(64))
+
+
+class AdvisoryChunk(Base):
+    __tablename__ = "advisory_chunks"
+    __table_args__ = (
+        Index("ix_advisory_chunks_tsv", "tsv", postgresql_using="gin"),
+        Index("ix_advisory_chunks_packages", "packages", postgresql_using="gin"),
+        # shortcut: no HNSW index; exact cosine scan is milliseconds at ~50k chunks and keeps evals
+        # reproducible. Add `USING hnsw (embedding vector_cosine_ops)` past ~1M chunks.
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    advisory_id: Mapped[str] = mapped_column(ForeignKey("advisories.id", ondelete="CASCADE"), index=True)
+    vuln_group: Mapped[str] = mapped_column(String(100), index=True)
+    ecosystem: Mapped[str] = mapped_column(String(16))
+    packages: Mapped[list]
+    section: Mapped[str] = mapped_column(String(100))
+    text: Mapped[str] = mapped_column(Text)
+    tsv = mapped_column(TSVECTOR, Computed("to_tsvector('english', text)", persisted=True))
+    embedding = mapped_column(Vector(EMBED_DIM))
+
+
+class CorpusBuild(Base):
+    __tablename__ = "corpus_builds"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    built_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    snapshots: Mapped[dict]
+    embed_model: Mapped[str] = mapped_column(String(100))
+    advisories: Mapped[int]
+    chunks: Mapped[int]
 
 
 def make_engine(url: str | None = None) -> Engine:

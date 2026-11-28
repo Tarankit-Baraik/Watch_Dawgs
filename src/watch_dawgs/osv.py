@@ -158,7 +158,8 @@ def match(index: OsvIndex, ecosystem: str, name: str, version: str) -> tuple[lis
     return group_hits(hits, key_for(ecosystem)), unevaluated
 
 
-def group_hits(hits: list[Hit], version_key) -> list[Group]:
+def alias_buckets(items: list, record_of) -> list[list]:
+    """Union-find over OSV ids and aliases: items whose records describe the same vulnerability."""
     parent: dict[str, str] = {}
 
     def find(x: str) -> str:
@@ -168,25 +169,35 @@ def group_hits(hits: list[Hit], version_key) -> list[Group]:
             x = parent[x]
         return x
 
-    for h in hits:
-        root = find(h.record["id"])
-        for alias in h.record.get("aliases") or []:
+    for item in items:
+        rec = record_of(item)
+        root = find(rec["id"])
+        for alias in rec.get("aliases") or []:
             parent[find(alias)] = root
 
-    buckets: dict[str, list[Hit]] = defaultdict(list)
-    for h in hits:
-        buckets[find(h.record["id"])].append(h)
+    buckets: dict[str, list] = defaultdict(list)
+    for item in items:
+        buckets[find(record_of(item)["id"])].append(item)
+    return list(buckets.values())
 
+
+def group_ids(records: list[dict]) -> tuple[str, list[str], list[str]]:
+    """(group key, all ids, CVE ids). The key is the lowest CVE, else the lowest advisory id."""
+    ids = sorted({r["id"] for r in records} | {a for r in records for a in r.get("aliases") or []})
+    cves = [i for i in ids if i.startswith("CVE-")]
+    return (cves[0] if cves else min(r["id"] for r in records)), ids, cves
+
+
+def group_hits(hits: list[Hit], version_key) -> list[Group]:
     groups = []
-    for hs in buckets.values():
-        ids = sorted({h.record["id"] for h in hs} | {a for h in hs for a in h.record.get("aliases") or []})
-        cves = tuple(i for i in ids if i.startswith("CVE-"))
+    for hs in alias_buckets(hits, lambda h: h.record):
+        key, ids, cves = group_ids([h.record for h in hs])
         fixes = [h.fixed for h in hs if h.fixed]
         groups.append(
             Group(
-                key=cves[0] if cves else min(h.record["id"] for h in hs),
+                key=key,
                 ids=tuple(ids),
-                cves=cves,
+                cves=tuple(cves),
                 hits=tuple(hs),
                 fixed=max(fixes, key=version_key) if fixes else None,
                 match_type="range" if any(h.match_type == "range" for h in hs) else "versions_list",

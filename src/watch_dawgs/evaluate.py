@@ -4,9 +4,15 @@ import copy
 import json
 import random
 from collections import Counter, defaultdict
+from statistics import mean
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from . import feeds
+from .db import Advisory, AdvisoryChunk
 from .osv import OsvIndex, match, normalize_name
+from .retrieval import MODES, rank_ids
 from .scan import BAND_ORDER
 from .scoring import score, validate_policy
 
@@ -191,3 +197,98 @@ def sensitivity(findings: list[dict], policy: dict, delta: float = 0.1) -> list[
             up = sum(BAND_ORDER[b] < BAND_ORDER[a] for a, b in moved)
             rows.append(row | {"changed": len(moved), "up": up, "down": len(moved) - up})
     return rows
+
+
+# --- retrieval ---
+
+# Official MITRE CWE names; GHSA records tag advisories with these ids (database_specific.cwe_ids).
+CWE_QUERIES = {
+    "CWE-79": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')",
+    "CWE-89": "Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')",
+    "CWE-22": "Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')",
+    "CWE-502": "Deserialization of Untrusted Data",
+    "CWE-918": "Server-Side Request Forgery (SSRF)",
+    "CWE-400": "Uncontrolled Resource Consumption",
+    "CWE-352": "Cross-Site Request Forgery (CSRF)",
+    "CWE-611": "Improper Restriction of XML External Entity Reference",
+    "CWE-94": "Improper Control of Generation of Code ('Code Injection')",
+    "CWE-78": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')",
+    "CWE-601": "URL Redirection to Untrusted Site ('Open Redirect')",
+    "CWE-1333": "Inefficient Regular Expression Complexity",
+    "CWE-287": "Improper Authentication",
+    "CWE-200": "Exposure of Sensitive Information to an Unauthorized Actor",
+    "CWE-770": "Allocation of Resources Without Limits or Throttling",
+}
+
+
+def _dedupe(items) -> list:
+    return list(dict.fromkeys(items))
+
+
+def _rank_metrics(ranks: list[int | None]) -> dict:
+    n = len(ranks)
+    hit = lambda k: round(sum(1 for r in ranks if r is not None and r <= k) / n, 4)  # noqa: E731
+    return {
+        "n": n,
+        "r@1": hit(1),
+        "r@5": hit(5),
+        "r@10": hit(10),
+        "mrr@10": round(sum(1 / r for r in ranks if r is not None and r <= 10) / n, 4),
+    }
+
+
+def retrieval_eval(session: Session, embedder, *, sample: int = 300, seed: int = 7, limit: int = 50) -> dict:
+    """Two auto-labelled tasks over the built corpus, for every mode.
+
+    title_to_details: a GHSA summary must find its own vulnerability group, with summary chunks excluded,
+    corpus-wide and pre-filtered to the advisory's package. cwe_to_advisories: an official CWE name must
+    rank advisories tagged with that CWE (precision@10 over distinct vulnerability groups).
+    """
+    group_of = dict(session.execute(select(AdvisoryChunk.id, AdvisoryChunk.vuln_group)).tuples().all())
+    with_body = set(session.scalars(select(AdvisoryChunk.advisory_id).where(AdvisoryChunk.section != "summary")))
+    candidates = [
+        a
+        for a in session.scalars(select(Advisory).where(Advisory.id.like("GHSA-%")).order_by(Advisory.id))
+        if len(a.summary.split()) >= 4 and a.id in with_body and a.packages
+    ]
+    picked = random.Random(seed).sample(candidates, min(sample, len(candidates)))  # noqa: S311
+    vectors: dict[str, list[float]] = {}
+
+    def ranked_groups(query: str, mode: str, **scope) -> list[str]:
+        if mode != "fts" and query not in vectors:
+            vectors[query] = embedder.query(query)
+        ids = rank_ids(session, query, mode, limit, query_vector=vectors.get(query), **scope)
+        return _dedupe(group_of[i] for i in ids)
+
+    title = {}
+    for mode in MODES:
+        for scope_name in ("corpus", "package"):
+            ranks = []
+            for a in picked:
+                scope = {"exclude_sections": ("summary",)} | (
+                    {"package": a.packages[0]} if scope_name == "package" else {}
+                )
+                groups = ranked_groups(a.summary, mode, **scope)
+                ranks.append(groups.index(a.vuln_group) + 1 if a.vuln_group in groups else None)
+            title[f"{mode}/{scope_name}"] = _rank_metrics(ranks)
+
+    cwe_groups: dict[str, set[str]] = defaultdict(set)
+    for group, cwes in session.execute(select(Advisory.vuln_group, Advisory.cwes)).tuples():
+        for c in cwes:
+            cwe_groups[c].add(group)
+    cwe = {}
+    for mode in MODES:
+        per = {
+            cid: round(sum(g in cwe_groups[cid] for g in ranked_groups(name, mode)[:10]) / 10, 2)
+            for cid, name in CWE_QUERIES.items()
+            if cwe_groups.get(cid)
+        }
+        cwe[mode] = {"p@10": round(mean(per.values()), 4) if per else None, "per_cwe": per}
+    return {
+        "embed_model": embedder.name,
+        "seed": seed,
+        "title_queries": len(picked),
+        "title_to_details": title,
+        "cwe_to_advisories": cwe,
+        "cwe_relevant_groups": {c: len(cwe_groups.get(c, ())) for c in CWE_QUERIES},
+    }

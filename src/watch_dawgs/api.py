@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException
 
 from . import __version__, feeds
-from .db import STATES, Asset, AuditLog, Finding, Scan, Ticket, User, make_engine
+from .db import STATES, AdvisoryChunk, Asset, AuditLog, CorpusBuild, Finding, Scan, Ticket, User, make_engine
 from .sbom import EXPOSURES, MAX_BYTES, SbomError
 from .workflow import WorkflowError, create_ticket, is_overdue, reopen_expired, scan_upload, transition
 
@@ -69,6 +69,20 @@ class FindingDetail(FindingBrief):
 class FindingPage(BaseModel):
     total: int
     items: list[FindingBrief]
+
+
+class EvidenceChunk(BaseModel):
+    chunk_id: int
+    advisory_id: str
+    section: str
+    text: str
+    url: str
+
+
+class EvidenceOut(BaseModel):
+    finding_id: int
+    chunks: list[EvidenceChunk]
+    missing_advisories: list[str]
 
 
 class AssetOut(Out):
@@ -326,6 +340,28 @@ def asset_findings(
 @router.get("/api/v1/findings/{finding_id}")
 def get_finding(session: SessionDep, finding_id: int) -> FindingDetail:
     return FindingDetail.model_validate(_get(session, Finding, finding_id, "finding"))
+
+
+@router.get("/api/v1/findings/{finding_id}/evidence")
+def finding_evidence(session: SessionDep, finding_id: int) -> EvidenceOut:
+    """Advisory text chunks for exactly the OSV records that matched this finding (structured, no ranking)."""
+    finding = _get(session, Finding, finding_id, "finding")
+    if session.scalar(select(func.count()).select_from(CorpusBuild)) == 0:
+        raise WorkflowError(503, "corpus_not_built", "run `watch-dawgs index build` first")
+    record_ids = sorted({m["record_id"] for m in finding.matches})
+    rows = session.execute(
+        select(AdvisoryChunk.id, AdvisoryChunk.advisory_id, AdvisoryChunk.section, AdvisoryChunk.text)
+        .where(AdvisoryChunk.advisory_id.in_(record_ids))
+        .order_by(AdvisoryChunk.advisory_id, AdvisoryChunk.id)
+    ).tuples()
+    chunks = [
+        EvidenceChunk(chunk_id=i, advisory_id=a, section=s, text=t, url=f"https://osv.dev/vulnerability/{a}")
+        for i, a, s, t in rows
+    ]
+    found = {c.advisory_id for c in chunks}
+    return EvidenceOut(
+        finding_id=finding.id, chunks=chunks, missing_advisories=[r for r in record_ids if r not in found]
+    )
 
 
 @router.get("/api/v1/plans/{asset_id}")

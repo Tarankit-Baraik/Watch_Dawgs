@@ -2,17 +2,13 @@
 
 import gzip
 import json
-import os
 import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import create_engine, delete, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -23,26 +19,7 @@ from watch_dawgs.db import User
 from watch_dawgs.sbom import MAX_BYTES
 from watch_dawgs.workflow import reopen_expired
 
-ROOT = Path(__file__).resolve().parents[1]
 LOG4J = "org.apache.logging.log4j:log4j-core"
-
-
-@pytest.fixture(scope="session")
-def db_url():
-    url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("set TEST_DATABASE_URL (a database whose name ends in _test) to run API tests")
-    if not (make_url(url).database or "").endswith("_test"):
-        pytest.fail("refusing to reset a database whose name does not end in _test")
-    engine = create_engine(url)
-    with engine.begin() as conn:
-        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
-    engine.dispose()
-    cfg = Config(str(ROOT / "alembic.ini"))
-    cfg.set_main_option("script_location", str(ROOT / "migrations"))
-    cfg.set_main_option("sqlalchemy.url", url)
-    command.upgrade(cfg, "head")
-    return url
 
 
 @pytest.fixture
@@ -58,6 +35,12 @@ def feeds_dir(tmp_path, monkeypatch):
                 [{"introduced": "2.0-beta9"}, {"fixed": "2.15.0"}],
                 eco="Maven",
                 aliases=["CVE-2021-44228"],
+                summary="Remote code injection in Log4j",
+                details=(
+                    "JNDI features in configuration, log messages and parameters do not protect against "
+                    "attacker-controlled LDAP endpoints.\n\n### Patches\nUpgrade to 2.15.0.\n\n"
+                    "### References\n- https://logging.apache.org/log4j/2.x/security.html"
+                ),
             ),
             rec(
                 "GHSA-7rjr-3q55-vv33",
@@ -252,3 +235,35 @@ def test_input_validation_and_error_shape(api, users):
     assert api.get("/api/v1/tickets/999999").json()["error"]["code"] == "ticket_not_found"
     assert api.get("/nope").json()["error"]["code"] == "http_error"
     assert api.get("/health").json()["status"] == "ok"
+
+
+def test_finding_evidence_is_the_matched_advisories(api, users, db_url):
+    from conftest import HashEmbedder
+    from watch_dawgs.db import CorpusBuild
+    from watch_dawgs.retrieval import build_corpus
+
+    scan = upload(api, users["analyst"], "2.14.1", f"ev-{uuid.uuid4().hex[:6]}").json()
+    finding = next(
+        f
+        for f in api.get("/api/v1/findings", params={"asset_id": scan["asset_id"]}).json()["items"]
+        if f["vuln_group"] == "CVE-2021-44228"
+    )
+    engine = create_engine(db_url)
+    with Session(engine) as s:
+        s.execute(delete(CorpusBuild))
+        s.commit()
+    r = api.get(f"/api/v1/findings/{finding['id']}/evidence")
+    assert (r.status_code, r.json()["error"]["code"]) == (503, "corpus_not_built")
+
+    with Session(engine) as s:
+        build_corpus(s, ["Maven"], HashEmbedder(), force=True, progress=lambda _: None)
+        s.commit()
+    engine.dispose()
+    ev = api.get(f"/api/v1/findings/{finding['id']}/evidence").json()
+    assert ev["missing_advisories"] == []
+    assert [(c["advisory_id"], c["section"]) for c in ev["chunks"]] == [
+        ("GHSA-jfh8-c2jp-5v3q", "summary"),
+        ("GHSA-jfh8-c2jp-5v3q", "details"),
+        ("GHSA-jfh8-c2jp-5v3q", "details:patches"),
+    ]  # the references section is not evidence text
+    assert ev["chunks"][0]["url"] == "https://osv.dev/vulnerability/GHSA-jfh8-c2jp-5v3q"

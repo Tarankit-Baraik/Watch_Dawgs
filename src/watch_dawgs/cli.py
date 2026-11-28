@@ -61,8 +61,54 @@ def _scan(a) -> int:
     return 0
 
 
+def _db_session():
+    from sqlalchemy.orm import Session
+
+    from .db import make_engine
+
+    return Session(make_engine())
+
+
+def _index(a) -> int:
+    from .retrieval import FastEmbedder, build_corpus
+
+    ecosystems = a.ecosystems or [e for e in feeds.OSV_ECOSYSTEMS if _has_snapshot(f"osv:{e}")]
+    with _db_session() as session:
+        print(f"indexing OSV {', '.join(ecosystems)} (model download on first run)...")
+        result = build_corpus(session, ecosystems, FastEmbedder(), force=a.force, limit=a.limit)
+        session.commit()
+    print({k: v for k, v in result.items() if k != "snapshots"})
+    return 0
+
+
+def _has_snapshot(source: str) -> bool:
+    try:
+        feeds.current(source)
+        return True
+    except feeds.FeedError:
+        return False
+
+
+def _eval_retrieval(a) -> dict:
+    from .evaluate import retrieval_eval
+    from .retrieval import FastEmbedder
+
+    with _db_session() as session:
+        result = retrieval_eval(session, FastEmbedder(), sample=a.sample, seed=a.seed)
+    print(f"model {result['embed_model']}; {result['title_queries']} title queries, seed {result['seed']}")
+    print("\ntitle -> details (summary chunks excluded):")
+    for key, m in result["title_to_details"].items():
+        print(f"  {key:<16} R@1 {m['r@1']:.3f}  R@5 {m['r@5']:.3f}  R@10 {m['r@10']:.3f}  MRR@10 {m['mrr@10']:.3f}")
+    print("\nCWE name -> tagged advisories (precision@10):")
+    for mode, m in result["cwe_to_advisories"].items():
+        print(f"  {mode:<7} P@10 {m['p@10']}")
+    return result
+
+
 def _eval(a) -> int:
-    if a.what == "sensitivity":
+    if a.what == "retrieval":
+        result = _eval_retrieval(a)
+    elif a.what == "sensitivity":
         if not a.target:
             raise ValueError("usage: watch-dawgs eval sensitivity <scan-report.json>")
         findings = json.loads(Path(a.target).read_text(encoding="utf-8"))["findings"]
@@ -192,7 +238,7 @@ def main(argv=None) -> int:
     sc.add_argument("--json", dest="json_out", help="write the full report as JSON")
     sc.add_argument("--top", type=int, default=25)
     ev = sub.add_parser("eval", help="evaluate the matcher (vs. the OSV.dev API) or the scoring policy")
-    ev.add_argument("what", choices=["matcher", "sensitivity"])
+    ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval"])
     ev.add_argument(
         "target", nargs="?", help="matcher: optional SBOM instead of a random sample; sensitivity: scan JSON"
     )
@@ -202,13 +248,18 @@ def main(argv=None) -> int:
     ev.add_argument("--delta", type=float, default=0.1)
     ev.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
     ev.add_argument("--out", help="write the full result as JSON")
+    ix = sub.add_parser("index", help="build the advisory retrieval corpus in Postgres (needs DATABASE_URL)")
+    ix.add_argument("action", choices=["build"])
+    ix.add_argument("--ecosystems", nargs="+", choices=feeds.OSV_ECOSYSTEMS, help="default: all ingested")
+    ix.add_argument("--force", action="store_true", help="rebuild even if snapshots and model are unchanged")
+    ix.add_argument("--limit", type=int, help="index only the first N records (smoke test)")
     us = sub.add_parser("users", help="manage API users (needs DATABASE_URL)")
     us.add_argument("action", choices=["add", "list"])
     us.add_argument("username", nargs="?")
     us.add_argument("role", nargs="?", choices=["analyst", "approver", "admin"])
     a = p.parse_args(argv)
     try:
-        return {"ingest": _ingest, "scan": _scan, "eval": _eval, "users": _users}[a.cmd](a)
+        return {"ingest": _ingest, "scan": _scan, "eval": _eval, "users": _users, "index": _index}[a.cmd](a)
     except (feeds.FeedError, ValueError, OSError, RuntimeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
