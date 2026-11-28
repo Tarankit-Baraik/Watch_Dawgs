@@ -591,7 +591,7 @@ Core and functional work comes first. Each stage ends with a working, tested art
 - **Design:** an evidence-pack investigation with no tools, a grounding verifier, template fallback, a Gemini REST adapter, and a red team (0/6 injections served), with 158 tests passing.
 - **Pending:** the live Gemini evaluation, which needs the owner's `GEMINI_API_KEY`.
 
-Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser on the live stack, plus a `.env` file for local configuration (160 Python tests and a web build in CI). Next is Stage 10 (portfolio readiness); Stage 9 (ML lane) is optional.
+Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser on the live stack, plus a `.env` file for local configuration (160 Python tests and a web build in CI). Stage 10 is also done: docs, screenshots, demo walkthrough, a self-scan (which fixed `pip` and an npm matcher defect) and a clean-clone reproduction, with 165 tests passing. Open: the owner's demo recording, a Gemini eval rerun after the quota resets, and Stage 9 (optional ML lane).
 
 ### Stage 0 — Project setup
 
@@ -722,12 +722,17 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 
 ### Stage 10 — Portfolio readiness
 
-- [ ] README with architecture diagram, screenshots and a clean-clone quickstart.
-- [ ] `docs/architecture.md`, `docs/threat_model.md`, `docs/evaluation.md`, design decisions and failure analysis.
-- [ ] Run Watch_Dawgs' own SBOM through itself.
-- [ ] 2–4 minute demo recording: SBOM upload through VERIFIED ticket.
+- [x] README: results table, Mermaid architecture, 4 screenshots (`docs/images`), a CLI quickstart, a full-stack run guide and a 2–4 minute demo walkthrough (with `samples/demo-sbom-live-fixed.cdx.json` for the VERIFIED step).
+- [x] `docs/architecture.md` (components, data model, 11 design decisions with evidence, failure modes, known shortcuts) and `docs/threat_model.md` (as-built controls, test evidence, residual risk). `docs/evaluation.md` covers matcher, sensitivity, retrieval, agent, self-scan and clean clone.
+- [x] Self-scan (`scripts/self_inventory.py`): 116 own components (PyPI + npm).
+  - Fixed `pip 24.0` (6 advisories).
+  - Found and fixed a matcher defect: npm `ECOSYSTEM` ranges with partial versions (`13.0`, Next.js GHSA-3h52-269p-cp9r) were unevaluated; `npm_key` now coerces them like node-semver.
+  - Result: 0 findings, confirmed by the OSV.dev oracle.
+- [x] Clean-clone reproduction: install, tests (151 passed, 13 DB tests skipped), ingest, scan (same 140 findings), matcher eval (384/384) and web build all pass.
+- [ ] Demo recording: the owner records it from the README walkthrough.
 - [ ] Optional, future: a labelled static demo on Vercel from precomputed results.
-- **Exit:** a reviewer can reproduce ingest, scan and evaluation results locally from a clean clone.
+- [ ] Rerun the live Gemini eval after the free-tier quota resets (Stage 7).
+- **Exit (met):** a reviewer can reproduce ingest, scan and evaluation results locally from a clean clone.
 
 ### Cut first if short on time
 

@@ -1,0 +1,68 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "demo-shop-live",
+      "description": "demo-sbom-live.cdx.json after the planned upgrade log4j-core 2.14.1 -> 2.25.4; re-upload it to resolve the Log4j findings and allow VERIFIED. Synthetic."
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "log4j-core",
+      "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.25.4",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "spring-beans",
+      "purl": "pkg:maven/org.springframework/spring-beans@5.3.17",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "struts2-core",
+      "purl": "pkg:maven/org.apache.struts/struts2-core@2.3.31",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "jackson-databind",
+      "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.9.8",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "django",
+      "purl": "pkg:pypi/django@3.2",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "PyYAML",
+      "purl": "pkg:pypi/pyyaml@5.3",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "Jinja2",
+      "purl": "pkg:pypi/jinja2@2.10",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "requests",
+      "purl": "pkg:pypi/requests@2.19.0",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "pytest",
+      "purl": "pkg:pypi/pytest@6.2.0",
+      "scope": "optional"
+    }
+  ]
+}

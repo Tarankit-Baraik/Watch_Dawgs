@@ -188,3 +188,34 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 ## 5. Calibration against KEV — deferred to Stage 9
 
 Rank agreement with KEV must be measured on time-held-out CVEs. Today's EPSS scores already reflect observed exploitation, which overlaps with KEV membership, so an AUC on the current snapshot would be leaky and would overstate the policy. Calibration will run with dated historical EPSS files in Stage 9.
+
+## 6. Self-scan (Watch_Dawgs' own dependencies)
+
+`scripts/self_inventory.py` writes a CSV of every Python distribution in the project venv and every package in `apps/web/package-lock.json`. Python packages are marked `runtime` or `dev` by walking the project's dependency tree; npm packages use the lockfile's `dev` flag.
+
+| Run (28–29 Nov 2026) | Components | Findings | Notes |
+|---|---|---|---|
+| First scan | 116 (56 PyPI, 60 npm) | 6, all in `pip 24.0` (dev, P3) | 1 unevaluated range, in `next 16.4.6` |
+| After `pip 24.0 → 26.2.0` (the plan's target) | 116 | **0** | 1 unevaluated range remained |
+| After the npm fix below | 116 | **0**, 0 unevaluated | The OSV.dev oracle also reports 0 advisories for all 116 |
+
+**Defect found by dogfooding:** `GHSA-3h52-269p-cp9r` (CVE-2025-48068, Next.js) writes `introduced: "13.0"` in an npm `ECOSYSTEM` range. That is not strict SemVer, so the range could not be evaluated, for the web framework this project ships. npm's own semver coerces partial versions, so `npm_key` now does the same (`13.0` → `13.0.0`). `SEMVER`-typed ranges stay strict.
+
+```powershell
+.venv\Scripts\watch-dawgs ingest osv PyPI npm
+.venv\Scripts\python scripts/self_inventory.py out/self-inventory.csv
+.venv\Scripts\watch-dawgs scan out/self-inventory.csv --exposure internal --criticality 0.75
+.venv\Scripts\watch-dawgs eval matcher out/self-inventory.csv --ecosystems npm PyPI
+```
+
+## 7. Clean-clone reproduction
+
+On 29 Nov 2026, a fresh `git clone` (64 tracked files, no `.env`) was run through the README steps:
+
+| Step | Result |
+|---|---|
+| `pip install -e .[dev]` and `pytest` | 151 passed, 13 skipped (the DB tests, which skip without `TEST_DATABASE_URL`) |
+| `ingest kev`, `ingest epss`, `ingest osv PyPI Maven` | Fresh snapshots (EPSS had moved on a day: 414,131 scores) |
+| `scan samples/demo-sbom-live.cdx.json` | The same 140 findings (10 P0) and the same upgrade plan as the original run |
+| `eval matcher --sample 50` | 384/384 pairs agree with OSV.dev |
+| `npm ci` and `npm run build` in `apps/web` | Compiled and type-checked |
