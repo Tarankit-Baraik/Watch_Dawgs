@@ -167,10 +167,10 @@ A feature is done when input validation exists, error paths are handled, unit an
 | Validation at boundaries | Pydantic v2 | SBOM upload, API schemas, LLM structured output |
 | Versions | `packaging` for PEP 440; own SemVer and Maven comparators | The hardest correctness area, owned and tested directly |
 | API | FastAPI | Typed contracts and OpenAPI docs |
-| Database | PostgreSQL 16 + pgvector + built-in full-text search | One store for relational data, BM25-style search and vectors |
+| Database | PostgreSQL 16 + pgvector + built-in full-text search | One store for relational data, full-text search (`ts_rank_cd`, not BM25: no IDF) and vectors |
 | ORM / migrations | SQLAlchemy 2 + Alembic | Parameterized queries and versioned schema |
 | Jobs | CLI commands; APScheduler only when scheduling is needed | No Redis or broker |
-| Embeddings | Local sentence-transformers model | No API quota spent; retrieval stays offline and reproducible |
+| Embeddings | `sentence-transformers/all-MiniLM-L6-v2` (Apache-2.0, 384 dimensions) through `fastembed` (ONNX, no PyTorch) | No API quota spent; retrieval stays offline and reproducible; about 10× smaller install than PyTorch; 58 chunks/s on the development CPU (bge-small managed 21) |
 | LLM | Gemini API free tier (Google AI Studio) through the official `google-genai` Python SDK; model ID set in config | No cost and no local GPU; JSON-schema structured output and function calling |
 | Agent loop | Plain Python over Gemini function calling | The app, not the model, runs each tool call after an allowlist and argument check |
 | Frontend | Next.js + TypeScript, minimal | Product-quality UI; optional static demo export |
@@ -343,10 +343,16 @@ OPEN → TRIAGED → PROPOSED → APPROVED → IN_PROGRESS → FIXED → VERIFIE
 
 ## 10. Retrieval (hybrid)
 
-- **Corpus:** OSV/GHSA advisory text, NVD descriptions and references, and vendor advisories or release notes fetched by an allowlisted ingest job (never at query time). ATT&CK text later.
-- **Chunking:** by advisory section, with metadata (`vuln_group`, `package`, `ecosystem`, `source`, `source_url`, `published`, `modified`).
-- **Retrieval:** structured pre-filter on the finding's package and vulnerability IDs first (exact IDs never rely on embeddings), then Postgres FTS and pgvector, merged by reciprocal rank fusion. A cross-encoder rerank is added only if the benchmark shows a gain.
-- **Ablation to publish:** BM25 only vs. vector only vs. hybrid vs. hybrid + rerank, with Recall@k and MRR on a labelled query→advisory set.
+- **Corpus (built):** OSV advisory text (summary and details) from the ingested snapshots, rebuilt in one transaction by `watch-dawgs index build`. A rebuild with unchanged snapshots and model is a no-op. Malicious-package reports (`MAL-*`) are excluded, because they are boilerplate rather than advisories.
+- **Corpus (deferred):** NVD descriptions (PYSEC records already carry them), vendor pages fetched by an allowlisted job, and ATT&CK text.
+- **Chunking:** a summary chunk, then details split at markdown headings into chunks of at most 1,000 characters (the model's ~256-token input). "References" and "credits" sections are dropped. Each chunk carries `advisory_id`, `vuln_group` (corpus-wide alias groups), `packages` (`Ecosystem:name`), `section` and the snapshot hash.
+- **Retrieval:**
+  - Structured pre-filter first: advisory IDs or package. Exact identifiers never rely on embeddings.
+  - Then Postgres full-text search with OR semantics, ranked by `ts_rank_cd`, and exact pgvector cosine search, merged by reciprocal rank fusion (k = 60).
+  - No HNSW index: an exact scan is fast at this corpus size and keeps evals reproducible.
+  - A cross-encoder rerank is added only if the benchmark shows a gain.
+- **Finding evidence:** `GET /api/v1/findings/{id}/evidence` returns the chunks of exactly the OSV records that matched the finding. This is the evidence set the Stage 7 agent and grounding verifier use.
+- **Ablation (published, `docs/evaluation.md` §3):** full-text vs. vector vs. hybrid, corpus-wide and package-filtered, measured with Recall@k, MRR and P@10. Vector + pre-filter won. Rerank was not run, because the agent's evidence is pre-filtered rather than ranked.
 
 ---
 
@@ -568,7 +574,7 @@ Target (from Stage 5), introduced only when needed: `src/watch_dawgs/{api,db,ret
 
 Core and functional work comes first. Each stage ends with a working, tested artifact. Do not start a stage until the previous exit check passes.
 
-**Status on 28 November 2026:** the core slice of Stages 0–4 is built as a CLI, with 96 passing tests and ruff + GitHub Actions CI. A live run on real feeds (KEV 1,808 entries; EPSS 413,901 scores dated 2026-11-27; OSV PyPI 27,109 and Maven 7,268 records) scanned the demo SBOM without npm in 7 s. It produced 140 findings (10 P0), 0 unevaluated ranges and 0 quarantined records. Spot-checked fix versions match the published advisories (Log4j 2.15.0, 2.16.0, 2.17.0 and 2.17.1; Struts 2.3.32; spring-beans 5.3.18; PyYAML 5.3.1 and 5.4). The OSV.dev oracle comparison found 0 false positives in 4,000 queries. The only real misses were legacy PyPI versions. Stage 5 is also done: Postgres, the FastAPI API and the ticket workflow with re-scan verification and an append-only audit trail, with 110 tests passing. Next is Stage 6 (hybrid retrieval).
+**Status on 28 November 2026:** the core slice of Stages 0–4 is built as a CLI, with 96 passing tests and ruff + GitHub Actions CI. A live run on real feeds (KEV 1,808 entries; EPSS 413,901 scores dated 2026-11-27; OSV PyPI 27,109 and Maven 7,268 records) scanned the demo SBOM without npm in 7 s. It produced 140 findings (10 P0), 0 unevaluated ranges and 0 quarantined records. Spot-checked fix versions match the published advisories (Log4j 2.15.0, 2.16.0, 2.17.0 and 2.17.1; Struts 2.3.32; spring-beans 5.3.18; PyYAML 5.3.1 and 5.4). The OSV.dev oracle comparison found 0 false positives in 4,000 queries. The only real misses were legacy PyPI versions. Stage 5 is also done: Postgres, the FastAPI API and the ticket workflow with re-scan verification and an append-only audit trail, with 110 tests passing. Stage 6 is also done: a retrieval corpus of 78k chunks in pgvector, an ablation in which vector + pre-filter won (title → details R@10 0.933; CWE P@10 0.933), and a finding-evidence endpoint, with 121 tests passing. Next is Stage 7 (Gemini investigation agent with grounding).
 
 ### Stage 0 — Project setup
 
@@ -636,10 +642,15 @@ Core and functional work comes first. Each stage ends with a working, tested art
 
 ### Stage 6 — Hybrid retrieval
 
-- [ ] Advisory corpus ingest (OSV/GHSA text, NVD descriptions and references, allowlisted vendor pages) with chunk metadata.
-- [ ] FTS + pgvector with a local sentence-transformers model; structured pre-filter; RRF merge.
-- [ ] Labelled query→advisory eval set; ablation table (BM25, vector, hybrid, hybrid + rerank).
-- **Exit:** ablation results published; the chosen configuration is justified by the numbers.
+- [x] Migration `0002`: pgvector extension, `advisories`, `advisory_chunks` (generated `tsvector` with a GIN index, `vector(384)`, GIN index on `packages`), `corpus_builds`.
+- [x] `watch-dawgs index build`: OSV snapshot → chunks → embeddings, in one transaction; a no-op when unchanged. Real build: 21,439 advisories and 78,117 chunks in 29 min 45 s.
+- [x] Full-text search (OR semantics), exact vector search, RRF, structured pre-filters (advisory IDs, package, excluded sections).
+- [x] `GET /api/v1/findings/{id}/evidence`: the chunks of exactly the OSV records that matched the finding, plus `missing_advisories`.
+- [x] `watch-dawgs eval retrieval`: two auto-labelled tasks (title → details, CWE name → advisories) across 3 modes and 2 scopes, published in `docs/evaluation.md` §3.
+- [x] Decision from the numbers: **vector + structured pre-filter**. Vector R@10 was 0.837 corpus-wide and 0.933 package-filtered, against 0.233 and 0.857 for full-text. Unweighted hybrid scored below vector (0.777 / 0.917). Postgres `ts_rank_cd` has no IDF, so it is not BM25.
+- [ ] Not built: a cross-encoder rerank (the agent's evidence is pre-filtered, not ranked), NVD descriptions and vendor pages in the corpus, a human-labelled query set, real BM25 via an extension.
+- [ ] Moved to later: KEV, EPSS and NVD tables, and matcher lookups from Postgres instead of the zip.
+- **Exit (met):** ablation published; the configuration is justified by the numbers above.
 
 ### Stage 7 — Investigation agent with grounding
 

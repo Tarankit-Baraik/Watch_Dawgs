@@ -82,6 +82,62 @@ Seed 11 by ecosystem:
 .venv\Scripts\watch-dawgs eval sensitivity out/demo-report.json --out out/eval/sensitivity-demo.json
 ```
 
-## 3. Calibration against KEV — deferred to Stage 9
+## 3. Retrieval ablation (Stage 6)
+
+### Setup
+
+- **Corpus:** 21,439 OSV advisories from the PyPI and Maven snapshots above (malicious-package `MAL-*` reports excluded). They split into 78,117 chunks: a summary chunk, then details at markdown headings, at most 1,000 characters each.
+- **Embeddings:** `sentence-transformers/all-MiniLM-L6-v2` (Apache-2.0, 384 dimensions) through `fastembed`. Building took 29 min 45 s on the development CPU, and the chunk table is 220 MB.
+- **Modes:**
+  - `fts`: Postgres full-text search with OR semantics, ranked by `ts_rank_cd`.
+  - `vector`: exact pgvector cosine search.
+  - `hybrid`: reciprocal rank fusion of the two (k = 60) over each mode's top 50.
+- **Scopes:** `corpus` (no filter), or `package` (pre-filtered to the advisory's package, as the app does when it knows the finding).
+
+**Tasks (labelled automatically from the data):**
+
+- **Title → details** (300 GHSA advisories, seed 7). The advisory's summary is the query, and every summary chunk is removed from the candidates. A hit is the advisory's vulnerability group, counted once per group.
+- **CWE name → advisories** (15 official MITRE CWE names). Precision@10 over distinct vulnerability groups tagged with that CWE in `database_specific.cwe_ids`. GHSA CWE tags are incomplete, so these precision numbers are a lower bound.
+
+### Results
+
+| Mode / scope | R@1 | R@5 | R@10 | MRR@10 |
+|---|---|---|---|---|
+| fts / corpus | 0.063 | 0.197 | 0.233 | 0.117 |
+| fts / package | 0.557 | 0.817 | 0.857 | 0.662 |
+| **vector / corpus** | **0.587** | **0.780** | **0.837** | **0.667** |
+| **vector / package** | **0.710** | **0.883** | **0.933** | **0.782** |
+| hybrid / corpus | 0.293 | 0.673 | 0.777 | 0.449 |
+| hybrid / package | 0.667 | 0.860 | 0.917 | 0.752 |
+
+| Mode | CWE name → advisories, P@10 (mean of 15) |
+|---|---|
+| fts | 0.440 |
+| **vector** | **0.933** |
+| hybrid | 0.707 |
+
+Rerank was not run, for the reasons in the decision below.
+
+**Latency:** vector search takes about 0.24 s per query (exact scan over 78k chunks). Corpus-wide full-text search takes about 1 s, because OR queries match many chunks. The full ablation took 14 minutes.
+
+### Reading and decision
+
+- **Vector search wins every task and scope.** The gap is largest corpus-wide and on concept queries (CWE names), where advisory wording differs from the query.
+- **Postgres full-text ranking is not BM25.** `ts_rank_cd` has no IDF term, so common words ("injection", "plugin", "vulnerability") weigh as much as a rare package name. That explains R@10 0.233 corpus-wide. The original design's "BM25-style" claim for built-in Postgres FTS was wrong.
+- **Hybrid fusion hurts here.** Unweighted RRF mixes in the weak full-text ranking and lands below vector alone (0.777 vs. 0.837 corpus-wide R@10). Weighted fusion might recover this, but tuning it on the evaluation set would overfit.
+- **The structured pre-filter is the biggest single lever** (full-text R@10 0.233 → 0.857; vector 0.837 → 0.933), as the design predicted.
+- **Chosen configuration:** ranked search uses `vector` with a structured pre-filter (package or advisory IDs). Full-text search stays available for exact-term lookups. No reranker: the Stage 7 agent does not rank at all. It reads every chunk of the advisories that matched the finding (`GET /api/v1/findings/{id}/evidence`, typically 2–5 chunks), so ranking quality does not affect its evidence.
+- **Revisit:** a real BM25 (a Postgres extension) if exact-term ranking matters; a cross-encoder if corpus-wide R@1 (0.587) becomes important.
+
+### Reproduce
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/watchdawgs"
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\watch-dawgs index build --ecosystems PyPI Maven
+.venv\Scripts\watch-dawgs eval retrieval --sample 300 --seed 7 --out out/eval/retrieval.json
+```
+
+## 4. Calibration against KEV — deferred to Stage 9
 
 Rank agreement with KEV must be measured on time-held-out CVEs. Today's EPSS scores already reflect observed exploitation, which overlaps with KEV membership, so an AUC on the current snapshot would be leaky and would overstate the policy. Calibration will run with dated historical EPSS files in Stage 9.

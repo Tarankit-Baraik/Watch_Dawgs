@@ -10,7 +10,9 @@ Plan stages 1–5 are built:
 - **CLI core:** ecosystem version comparators (PEP 440, SemVer, Maven), OSV range matching with alias grouping, feed snapshots with a provenance manifest, the versioned scoring policy, the fix planner, and evaluation commands ([docs/evaluation.md](docs/evaluation.md)).
 - **Backend:** Postgres and a FastAPI API with a ticket workflow, re-scan verification and an append-only audit trail.
 
-Retrieval, the Gemini agent and the UI come next.
+- **Search:** an advisory search corpus in pgvector with a finding-evidence endpoint (`watch-dawgs index build`, then `GET /api/v1/findings/{id}/evidence`).
+
+The Gemini agent and the UI come next.
 
 ## Quickstart
 
