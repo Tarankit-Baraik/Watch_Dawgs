@@ -39,11 +39,12 @@ def _manifest() -> Path:
     return data_dir() / "ingest_runs.jsonl"
 
 
-def _open(url: str, headers: dict, timeout: int):
+def open_url(url: str, headers: dict, timeout: int, data: bytes | None = None):
     # Feed URLs are module constants; file: exists only so tests can serve fixtures.
     if urllib.parse.urlsplit(url).scheme not in ("https", "file"):
         raise ValueError(f"refusing non-https feed URL: {url}")
-    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout)  # noqa: S310
+    req = urllib.request.Request(url, data=data, headers={**_UA, **headers})  # noqa: S310 - scheme checked above
+    return urllib.request.urlopen(req, timeout=timeout)  # noqa: S310
 
 
 def _record(run: dict) -> dict:
@@ -62,7 +63,7 @@ def _snapshot(source: str, url: str, ext: str, validate) -> dict:
     tmp = dest / ".partial"
     sha, size = hashlib.sha256(), 0
     try:
-        with _open(url, _UA, 300) as r, tmp.open("wb") as f:
+        with open_url(url, {}, 300) as r, tmp.open("wb") as f:
             while chunk := r.read(1 << 20):
                 sha.update(chunk)
                 f.write(chunk)
@@ -186,7 +187,7 @@ def ingest_nvd(cves, api_key: str | None = None, sleep=time.sleep) -> dict:
             sleep(delay)
         url = URLS["nvd"].format(cve=cve)
         try:
-            with _open(url, headers, 60) as r:
+            with open_url(url, headers, 60) as r:
                 body = r.read()
             json.loads(body)  # validate before caching
         except urllib.error.HTTPError as e:

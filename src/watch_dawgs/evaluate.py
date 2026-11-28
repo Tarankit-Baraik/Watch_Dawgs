@@ -1,0 +1,193 @@
+"""Evaluation: matcher against the OSV.dev API oracle, and scoring-policy sensitivity."""
+
+import copy
+import json
+import random
+from collections import Counter, defaultdict
+
+from . import feeds
+from .osv import OsvIndex, match, normalize_name
+from .scan import BAND_ORDER
+from .scoring import score, validate_policy
+
+OSV_API = "https://api.osv.dev/v1"
+BATCH = 1000  # querybatch limit
+DRIFT_CAUSES = {"not_in_snapshot", "changed_since_snapshot"}
+
+
+# --- matcher vs. oracle ---
+
+
+def _candidates(records: list[dict], eco: str, norm: str) -> tuple[str | None, list[str]]:
+    """Original package name and every version the advisories mention (affected, fixed, boundaries)."""
+    name, versions = None, set()
+    for r in records:
+        for aff in r.get("affected") or []:
+            pkg = aff.get("package") or {}
+            if pkg.get("ecosystem") != eco or normalize_name(eco, pkg.get("name", "")) != norm:
+                continue
+            name = name or pkg["name"]
+            versions.update(v for v in aff.get("versions") or [] if isinstance(v, str))
+            for rg in aff.get("ranges") or []:
+                if rg.get("type") != "GIT":
+                    versions.update(
+                        v
+                        for e in rg.get("events") or []
+                        for v in e.values()
+                        if isinstance(v, str) and v not in ("0", "*")
+                    )
+    return name, sorted(versions)
+
+
+def sample_queries(index: OsvIndex, ecosystems, per_ecosystem: int, seed: int) -> list[tuple[str, str, str]]:
+    """Reproducible (ecosystem, name, version) sample, up to 2 versions per package."""
+    rng = random.Random(seed)  # noqa: S311 - sampling, not security
+    out = []
+    for eco in ecosystems:
+        keys = sorted(k for k in index.packages() if k[0] == eco)
+        rng.shuffle(keys)
+        picked: list[tuple[str, str, str]] = []
+        for key in keys:
+            if len(picked) >= per_ecosystem:
+                break
+            name, versions = _candidates(index.records(*key), *key)
+            if name and versions:
+                picked += [(eco, name, v) for v in rng.sample(versions, min(2, len(versions)))]
+        out += picked[:per_ecosystem]
+    return out
+
+
+def _api(path: str, body: dict | None = None) -> dict:
+    data = json.dumps(body).encode() if body is not None else None
+    with feeds.open_url(f"{OSV_API}/{path}", {"Content-Type": "application/json"}, 120, data) as r:
+        return json.loads(r.read())
+
+
+def osv_api_oracle(queries: list[tuple[str, str, str]]) -> list[dict[str, str]]:
+    """OSV.dev querybatch: per query, {vuln id: modified}. Follows per-query pagination."""
+    results: list[dict[str, str]] = []
+    for i in range(0, len(queries), BATCH):
+        chunk = queries[i : i + BATCH]
+        found: list[dict[str, str]] = [{} for _ in chunk]
+        pending = {j: {"package": {"ecosystem": e, "name": n}, "version": v} for j, (e, n, v) in enumerate(chunk)}
+        while pending:
+            resp = _api("querybatch", {"queries": list(pending.values())})
+            nxt = {}
+            for (j, q), res in zip(pending.items(), resp["results"], strict=True):
+                found[j].update({v["id"]: v.get("modified", "") for v in res.get("vulns") or []})
+                if res.get("next_page_token"):
+                    nxt[j] = {**q, "page_token": res["next_page_token"]}
+            pending = nxt
+        results += found
+    return results
+
+
+def osv_api_vuln(vuln_id: str) -> dict:
+    return _api(f"vulns/{vuln_id}")
+
+
+def _cause(vid: str, side: str, by_id: dict, oracle_modified: str | None, unevaluated: int, lookup) -> str:
+    rec = by_id.get(vid)
+    if rec is None:
+        return "not_in_snapshot"
+    if unevaluated:
+        return "unparseable_version"
+    if side == "false_positive":
+        try:
+            live = lookup(vid)
+        except (feeds.FeedError, ValueError, OSError):
+            return "unexplained"
+        if live.get("withdrawn") and not rec.get("withdrawn"):
+            return "changed_since_snapshot"
+        oracle_modified = live.get("modified")
+    if oracle_modified and oracle_modified > rec.get("modified", ""):
+        return "changed_since_snapshot"
+    return "unexplained"
+
+
+def _metrics(c: Counter) -> dict:
+    tp, fp, fn = c["tp"], c["fp"], c["fn"]
+    return {
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "precision": round(tp / (tp + fp), 4) if tp + fp else None,
+        "recall": round(tp / (tp + fn), 4) if tp + fn else None,
+    }
+
+
+def matcher_eval(index: OsvIndex, queries, oracle=osv_api_oracle, lookup=osv_api_vuln) -> dict:
+    """Pair-level (query, advisory id) precision and recall of our matcher against an oracle."""
+    by_id = index.by_id()
+    expected = oracle(queries)
+    raw, adjusted = defaultdict(Counter), defaultdict(Counter)
+    disagreements = []
+    for (eco, name, version), want in zip(queries, expected, strict=True):
+        groups, unevaluated = match(index, eco, name, version)
+        got = {h.record["id"] for g in groups for h in g.hits}
+        for c in (raw[eco], adjusted[eco]):
+            c["tp"] += len(got & want.keys())
+        for side, ids in (("false_positive", got - want.keys()), ("false_negative", want.keys() - got)):
+            for vid in sorted(ids):
+                cause = _cause(vid, side, by_id, want.get(vid), unevaluated, lookup)
+                key = "fp" if side == "false_positive" else "fn"
+                raw[eco][key] += 1
+                if cause not in DRIFT_CAUSES:
+                    adjusted[eco][key] += 1
+                disagreements.append(
+                    {"ecosystem": eco, "package": name, "version": version, "id": vid, "side": side, "cause": cause}
+                )
+    return {
+        "queries": len(queries),
+        "raw": {e: _metrics(c) for e, c in raw.items()} | {"all": _metrics(sum(raw.values(), Counter()))},
+        "excluding_snapshot_drift": {e: _metrics(c) for e, c in adjusted.items()}
+        | {"all": _metrics(sum(adjusted.values(), Counter()))},
+        "causes": dict(Counter(d["cause"] for d in disagreements)),
+        "disagreements": disagreements,
+    }
+
+
+# --- scoring sensitivity ---
+
+PERTURBATIONS = [
+    ("weights", "severity", "exploit"),  # moved together so the weights still sum to 1
+    ("exposure", "internal", None),
+    ("exposure", "isolated", None),
+    ("scope", "dev", None),
+]
+
+
+def _band(policy: dict, finding: dict) -> str:
+    i = finding["score"]["inputs"]
+    return score(
+        policy,
+        cvss=i["cvss"],
+        cvss_source=i["cvss_source"],
+        epss=i["epss"],
+        kev=i["kev"],
+        criticality=i["criticality"],
+        exposure=i["exposure"],
+        scope=i["scope"],
+    )["band"]
+
+
+def sensitivity(findings: list[dict], policy: dict, delta: float = 0.1) -> list[dict]:
+    """How many findings change band when each policy parameter moves by +/- delta."""
+    base = [f["score"]["band"] for f in findings]
+    rows = []
+    for table, key, partner in PERTURBATIONS:
+        for d in (delta, -delta):
+            p = copy.deepcopy(policy)
+            p[table][key] = round(p[table][key] + d, 6)
+            if partner:
+                p[table][partner] = round(p[table][partner] - d, 6)
+            row = {"param": f"{table}.{key}", "delta": d, "value": p[table][key]}
+            try:
+                validate_policy(p)
+            except ValueError:
+                rows.append(row | {"skipped": "outside allowed range"})
+                continue
+            moved = [(a, b) for a, b in zip(base, (_band(p, f) for f in findings), strict=True) if a != b]
+            up = sum(BAND_ORDER[b] < BAND_ORDER[a] for a, b in moved)
+            rows.append(row | {"changed": len(moved), "up": up, "down": len(moved) - up})
+    return rows

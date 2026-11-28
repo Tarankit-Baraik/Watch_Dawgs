@@ -37,6 +37,12 @@ class OsvIndex:
     def records(self, ecosystem: str, name: str) -> list[dict]:
         return self._by_pkg.get((ecosystem, normalize_name(ecosystem, name)), [])
 
+    def packages(self) -> list[tuple[str, str]]:
+        return list(self._by_pkg)
+
+    def by_id(self) -> dict[str, dict]:
+        return {r["id"]: r for recs in self._by_pkg.values() for r in recs}
+
     @classmethod
     def from_zips(cls, paths, wanted: set | None = None) -> "OsvIndex":
         # shortcut: parses every record in the dump on each scan; replace with Postgres lookups at Stage 5.

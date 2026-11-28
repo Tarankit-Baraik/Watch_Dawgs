@@ -16,11 +16,11 @@ def load_policy(path=None) -> dict:
             policy = tomllib.load(f)
     else:
         policy = tomllib.loads(resources.files("watch_dawgs").joinpath("policies/scoring_v1.toml").read_text())
-    _validate(policy)
+    validate_policy(policy)
     return policy
 
 
-def _validate(p: dict) -> None:
+def validate_policy(p: dict) -> None:
     try:
         w, d, b = p["weights"], p["defaults"], p["bands"]
         checks = [

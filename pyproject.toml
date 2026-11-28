@@ -24,7 +24,6 @@ watch_dawgs = ["policies/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["live: calls a public API; skipped unless WATCH_DAWGS_LIVE=1"]
 
 [tool.ruff]
 line-length = 120

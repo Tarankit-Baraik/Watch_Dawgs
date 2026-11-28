@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import feeds
+from .evaluate import DRIFT_CAUSES, matcher_eval, sample_queries, sensitivity
 from .osv import OsvIndex, match, normalize_name
 from .sbom import EXPOSURES, load_components
 from .scan import run_scan
@@ -81,6 +82,57 @@ def _scan(a) -> int:
     return 0
 
 
+def _eval(a) -> int:
+    if a.what == "sensitivity":
+        if not a.target:
+            raise ValueError("usage: watch-dawgs eval sensitivity <scan-report.json>")
+        findings = json.loads(Path(a.target).read_text(encoding="utf-8"))["findings"]
+        policy = load_policy(a.policy)
+        result = {"report": a.target, "policy": policy["version"], "findings": len(findings)}
+        result["rows"] = sensitivity(findings, policy, a.delta)
+        print(f"{len(findings)} findings, policy {policy['version']}, delta +/-{a.delta}")
+        for r in result["rows"]:
+            moved = r.get("skipped") or f"{r['changed']:>4} changed band ({r['up']} up, {r['down']} down)"
+            print(f"  {r['param']:<18} {r['delta']:+.2f} -> {r['value']:<5} {moved}")
+    else:
+        snapshots = {}
+        for eco in a.ecosystems or feeds.OSV_ECOSYSTEMS:
+            try:
+                snapshots[f"osv:{eco}"] = feeds.current(f"osv:{eco}")
+            except feeds.FeedError:
+                if a.ecosystems:
+                    raise
+        if not snapshots:
+            raise ValueError("no OSV snapshots; run `watch-dawgs ingest osv` first")
+        ecosystems = [k.split(":", 1)[1] for k in snapshots]
+        index = OsvIndex.from_zips([feeds.data_dir() / r["path"] for r in snapshots.values()])
+        if a.target:
+            components, _ = load_components(a.target)
+            queries = [(c.ecosystem, c.name, c.version) for c in components if c.ecosystem in ecosystems]
+        else:
+            queries = sample_queries(index, ecosystems, a.sample, a.seed)
+        print(f"oracle: OSV.dev API; {len(queries)} package versions ({', '.join(ecosystems)}), seed {a.seed}")
+        result = matcher_eval(index, queries)
+        result["seed"], result["sbom"] = a.seed, a.target
+        result["snapshots"] = {k: {"sha256": r["sha256"], "fetched_at": r["fetched_at"]} for k, r in snapshots.items()}
+        for label in ("raw", "excluding_snapshot_drift"):
+            print(f"\n{label}:")
+            for eco, m in result[label].items():
+                print(
+                    f"  {eco:<6} precision {m['precision']}  recall {m['recall']}  "
+                    f"(tp {m['tp']}, fp {m['fp']}, fn {m['fn']})"
+                )
+        print(f"\ncauses: {result['causes'] or 'none'}")
+        real = [d for d in result["disagreements"] if d["cause"] not in DRIFT_CAUSES]
+        for d in real[:25]:
+            print(f"  {d['side']:<14} {d['ecosystem']} {d['package']}@{d['version']} {d['id']} ({d['cause']})")
+    if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(json.dumps(result, indent=2), encoding="utf-8")
+        print(f"\nfull result: {a.out}")
+    return 0
+
+
 def _print_report(r: dict, top: int) -> None:
     fmt = "{:>3}  {:<4} {:>6}  {:<52} {:<20} {:<4} {:>6} {:>5} {:<11} {}"
     print(fmt.format("#", "BAND", "RISK", "PACKAGE@VERSION", "VULN", "KEV", "EPSS", "CVSS", "CVSS-SRC", "FIX"))
@@ -139,9 +191,20 @@ def main(argv=None) -> int:
     sc.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
     sc.add_argument("--json", dest="json_out", help="write the full report as JSON")
     sc.add_argument("--top", type=int, default=25)
+    ev = sub.add_parser("eval", help="evaluate the matcher (vs. the OSV.dev API) or the scoring policy")
+    ev.add_argument("what", choices=["matcher", "sensitivity"])
+    ev.add_argument(
+        "target", nargs="?", help="matcher: optional SBOM instead of a random sample; sensitivity: scan JSON"
+    )
+    ev.add_argument("--ecosystems", nargs="+", choices=feeds.OSV_ECOSYSTEMS, help="default: all ingested")
+    ev.add_argument("--sample", type=int, default=300, help="package versions per ecosystem")
+    ev.add_argument("--seed", type=int, default=7)
+    ev.add_argument("--delta", type=float, default=0.1)
+    ev.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
+    ev.add_argument("--out", help="write the full result as JSON")
     a = p.parse_args(argv)
     try:
-        return _ingest(a) if a.cmd == "ingest" else _scan(a)
+        return {"ingest": _ingest, "scan": _scan, "eval": _eval}[a.cmd](a)
     except (feeds.FeedError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
