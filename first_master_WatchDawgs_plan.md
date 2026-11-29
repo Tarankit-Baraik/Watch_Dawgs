@@ -678,7 +678,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
   - at most 2 retries on 429/5xx, honouring Retry-After;
   - temperature 0, JSON mode, a disk response cache;
   - blocked and empty answers become explicit failures.
-- [x] Model choice: `GEMINI_MODEL`, default `gemini-2.5-flash` (check AI Studio for current free-tier models).
+- [x] Model choice: `GEMINI_MODEL`, default `gemini-3.5-flash` (`gemini-2.5-flash` is retired: HTTP 404). An optional `GEMINI_FALLBACK_MODEL` on the same key (`gemini-3.5-flash-lite`) is tried once when the primary fails; `gemini-4-hydrogen` was measured and rejected (tiny free quota, 503s).
 - [x] Tools cut: the model gets none (section 11.1).
 - [x] Pydantic contract and grounding verifier. Identifiers and versions must come from structured data, never from advisory free text; also no URLs, markdown images or HTML, and the fix is unchanged. One retry with the problems listed, then the template is served with a `fallback_reason`.
 - [x] `POST /api/v1/findings/{id}/investigate?mode=auto|template`. Every run is audited: mode, model, prompt hash, evidence chunk IDs, problems per attempt, and the served report.
