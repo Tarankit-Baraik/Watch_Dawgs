@@ -1,7 +1,8 @@
 """Gemini API (Google AI Studio free tier) over REST: the only code that sends text to an LLM.
 
 Controls (plan section 11.6): key from GEMINI_API_KEY (never logged); client-side rate limit and daily
-cap below the free-tier limits; at most 2 retries on 429/5xx with backoff; temperature 0; JSON output;
+cap below the free-tier limits; at most 2 retries on 429/5xx with backoff, then one optional fallback model
+(GEMINI_FALLBACK_MODEL, same key); temperature 0; JSON output;
 every response cached on disk so re-runs, demos and evals spend no quota. CI never calls this.
 """
 
@@ -70,10 +71,11 @@ class GeminiClient:
         post=_post,
         sleep=time.sleep,
         clock=time.monotonic,
+        fallback_model: str | None = None,
     ):
         if not api_key:
             raise ValueError("GEMINI_API_KEY is empty")
-        self._key, self.model = api_key, model
+        self._key, self.model, self.fallback_model = api_key, model, fallback_model
         self._interval, self._daily_limit = 60.0 / rpm, daily_limit
         self._post, self._sleep, self._clock = post, sleep, clock
         self._last = None
@@ -88,10 +90,24 @@ class GeminiClient:
             os.environ.get("GEMINI_MODEL", DEFAULT_MODEL),
             int(os.environ.get("GEMINI_RPM", "10")),
             int(os.environ.get("GEMINI_DAILY_LIMIT", "200")),
+            fallback_model=os.environ.get("GEMINI_FALLBACK_MODEL", "").strip() or None,
         )
 
     def generate(self, system: str, prompt: str) -> LlmReply:
-        key = hashlib.sha256("\n".join([self.model, system, prompt]).encode()).hexdigest()
+        """The primary model, then the fallback model once on any failure. Free-tier quotas are per model, so
+        the fallback still answers when the primary's quota is spent, overloaded (503) or slow (timeout)."""
+        try:
+            return self._generate(self.model, system, prompt)
+        except LlmUnavailable as e:
+            if not self.fallback_model:
+                raise
+            try:
+                return self._generate(self.fallback_model, system, prompt)
+            except LlmUnavailable as e2:
+                raise LlmUnavailable(f"{e}; fallback {self.fallback_model}: {e2}") from None
+
+    def _generate(self, model: str, system: str, prompt: str) -> LlmReply:
+        key = hashlib.sha256("\n".join([model, system, prompt]).encode()).hexdigest()
         cache = feeds.data_dir() / "llm_cache" / f"{key}.json"
         if cache.exists():
             hit = json.loads(cache.read_text(encoding="utf-8"))
@@ -101,7 +117,7 @@ class GeminiClient:
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "maxOutputTokens": 4096},
         }
-        data = self._call(body)
+        data = self._call(body, model)
         candidates = data.get("candidates") or []
         if not candidates:
             reason = (data.get("promptFeedback") or {}).get("blockReason", "no candidates")
@@ -113,11 +129,11 @@ class GeminiClient:
         meta = data.get("usageMetadata") or {}
         usage = {"prompt_tokens": meta.get("promptTokenCount"), "output_tokens": meta.get("candidatesTokenCount")}
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"text": text, "model": self.model, "usage": usage}), encoding="utf-8")
-        return LlmReply(text, self.model, False, usage)
+        cache.write_text(json.dumps({"text": text, "model": model, "usage": usage}), encoding="utf-8")
+        return LlmReply(text, model, False, usage)
 
-    def _call(self, body: dict) -> dict:
-        url = API.format(model=self.model)
+    def _call(self, body: dict, model: str) -> dict:
+        url = API.format(model=model)
         headers = {"Content-Type": "application/json", "x-goog-api-key": self._key}
         for attempt in range(3):
             self._spend_quota()  # every HTTP attempt counts against the free tier

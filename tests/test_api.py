@@ -299,7 +299,8 @@ def test_investigate_template_then_llm_is_audited_and_changes_nothing(api, users
     from watch_dawgs.retrieval import build_corpus
 
     analyst = users["analyst"]
-    scan = upload(api, analyst, "2.14.1", f"inv-{uuid.uuid4().hex[:6]}").json()
+    app = f"inv-{uuid.uuid4().hex[:6]}"
+    scan = upload(api, analyst, "2.14.1", app).json()
     fid = next(
         f["id"]
         for f in api.get("/api/v1/findings", params={"asset_id": scan["asset_id"]}).json()["items"]
@@ -317,10 +318,14 @@ def test_investigate_template_then_llm_is_audited_and_changes_nothing(api, users
     assert t["report"]["recommended_fix"] == "Upgrade org.apache.logging.log4j:log4j-core from 2.14.1 to 2.17.0."
     assert [e["advisory_id"] for e in t["evidence"]] == ["GHSA-jfh8-c2jp-5v3q"] * 3
 
-    api.app.state.llm = FactEchoLLM()
+    llm, sent = FactEchoLLM(), []
+    echo = llm.generate
+    llm.generate = lambda system, prompt: sent.append(system + prompt) or echo(system, prompt)
+    api.app.state.llm = llm
     r = api.post(f"/api/v1/findings/{fid}/investigate", headers={"X-Actor": analyst}).json()
     assert r["mode"] == "llm" and r["llm"]["model"] == "fake-echo" and r["attempts"][0]["problems"] == []
     assert r["report"]["recommended_fix"] == t["report"]["recommended_fix"]
+    assert sent and all(app not in text for text in sent)  # asset names never go to the LLM provider
     forced = api.post(f"/api/v1/findings/{fid}/investigate", params={"mode": "template"}, headers={"X-Actor": analyst})
     assert forced.json()["fallback_reason"] == "template requested"
 

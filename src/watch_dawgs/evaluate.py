@@ -335,6 +335,7 @@ def agent_eval(session: Session, llm, *, limit: int = 20) -> dict:
             r = investigate_pack(pack, llm)
             row |= {
                 "served": r["mode"],
+                "model": (r["llm"] or {}).get("model"),  # differs from the primary when the fallback answered
                 "attempts": len(r["attempts"]),
                 "first_attempt_problems": r["attempts"][0]["problems"] if r["attempts"] else None,
                 "fallback_reason": r["fallback_reason"],

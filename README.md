@@ -106,7 +106,8 @@ python -m venv .venv
 
 - **Gemini (optional):** put `GEMINI_API_KEY` in `.env`.
   - Default model: `gemini-3.5-flash`. Override with `GEMINI_MODEL`; retired models return HTTP 404, and the UI shows Google's reason.
-  - Without a key, or when quota runs out, explanations use the template and say why.
+  - `GEMINI_FALLBACK_MODEL` (for example `gemini-3.5-flash-lite`, about 1.5 s per probe) is tried once when the primary model fails. It uses the same key, because free-tier quotas are per model. The report records which model answered.
+  - Without a key, or when both models fail, explanations use the template and say why.
   - Prompts carry public advisory text and code-written facts only. Free-tier terms let Google use prompts.
 - **API tests:** they need `TEST_DATABASE_URL` pointing at a database whose name ends in `_test`. Without it they are skipped.
 - **Identity:** `X-Actor` is a demo identity, **not authentication**. Keep the API on 127.0.0.1.

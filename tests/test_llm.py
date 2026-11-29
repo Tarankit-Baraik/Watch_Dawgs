@@ -104,6 +104,21 @@ def test_blocked_or_empty_answers_are_unavailable(response, message):
         client(Transport(response)).generate("s", "p")
 
 
+def test_fallback_model_answers_when_the_primary_fails():
+    t = Transport(http_error(429), OK)  # quota spent on the primary: no retry, straight to the fallback
+    reply = client(t, fallback_model="m2").generate("sys", "prompt")
+    assert reply.model == "m2" and not reply.cached
+    assert ["/m1:" in t.calls[0][0], "/m2:" in t.calls[1][0]] == [True, True]
+    again = Transport(http_error(429))  # primary tried first; the fallback's answer then comes from its cache
+    assert client(again, fallback_model="m2").generate("sys", "prompt").cached and len(again.calls) == 1
+
+
+def test_both_models_failing_reports_both_reasons():
+    t = Transport(http_error(429), http_error(400))
+    with pytest.raises(LlmUnavailable, match=r"HTTP 429 from Gemini; fallback m2: HTTP 400 from Gemini"):
+        client(t, fallback_model="m2").generate("sys", "prompt")
+
+
 def test_daily_limit_counts_attempts():
     c = client(Transport(OK, OK), daily_limit=1)
     c.generate("s", "p1")
