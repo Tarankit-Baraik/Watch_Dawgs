@@ -589,7 +589,7 @@ Core and functional work comes first. Each stage ends with a working, tested art
 
 **Status on 28 November 2026:** the core slice of Stages 0–4 is built as a CLI, with 96 passing tests and ruff + GitHub Actions CI. A live run on real feeds (KEV 1,808 entries; EPSS 413,901 scores dated 2026-11-27; OSV PyPI 27,109 and Maven 7,268 records) scanned the demo SBOM without npm in 7 s. It produced 140 findings (10 P0), 0 unevaluated ranges and 0 quarantined records. Spot-checked fix versions match the published advisories (Log4j 2.15.0, 2.16.0, 2.17.0 and 2.17.1; Struts 2.3.32; spring-beans 5.3.18; PyYAML 5.3.1 and 5.4). The OSV.dev oracle comparison found 0 false positives in 4,000 queries. The only real misses were legacy PyPI versions. Stage 5 is also done: Postgres, the FastAPI API and the ticket workflow with re-scan verification and an append-only audit trail, with 110 tests passing. Stage 6 is also done: a retrieval corpus of 78k chunks in pgvector, an ablation in which vector + pre-filter won (title → details R@10 0.933; CWE P@10 0.933), and a finding-evidence endpoint, with 121 tests passing. Stage 7 is built:
 - **Design:** an evidence-pack investigation with no tools, a grounding verifier, template fallback, a Gemini REST adapter, and a red team (0/6 injections served), with 158 tests passing.
-- **Live eval:** the 29 Nov rerun answered 18/20 with `gemini-3.5-flash`, all verified on the first attempt; 0/6 live injections leaked.
+- **Live eval:** the 29 Nov rerun with `gemini-3.5-flash` got 10 fresh answers, all verified on the first attempt (18/20 findings served, 8 from cache; 2 of 12 live calls timed out); 0/6 live injections leaked.
 
 Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser on the live stack, plus a `.env` file for local configuration (160 Python tests and a web build in CI). Stage 10 is also done: docs, screenshots, demo walkthrough, a self-scan (which fixed `pip` and an npm matcher defect) and a clean-clone reproduction, with 165 tests passing. Stage 9 is also done, with a negative result: a point-in-time KEV-addition forecast found no model that beats EPSS reliably, so nothing is surfaced in the product (`docs/model_card.md`, 172 tests passing). Open: the owner's demo recording.
 
@@ -690,13 +690,14 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
   - live red team inconclusive, because no answers came back;
   - fixes from it: other-branch versions from structured range data, version equality under the ecosystem ordering, no blind 429 retries, a 240 s proxy timeout.
 - [x] Rerun the live eval after the free-tier quota resets (29 Nov 2026):
-  - 18/20 answered, all verified on the first attempt;
+  - 10 fresh answers, all verified on the first attempt; 18/20 findings served (8 from cache);
   - 2 fell back to the template on 60 s timeouts; no 429 or 503;
   - live red team: 0/6 leaked, 5 of them against live answers.
 - [ ] Human-reviewed sample for semantic support of claims; the verifier checks citations and provenance, not entailment.
 - **Exit:**
   - Met: 0 unauthorized actions (there are no tools, and 0/6 injections were served); no key means template mode with the reason.
-  - Met on the 29 Nov rerun: published LLM pass rate (18/18 verified on the first attempt).
+  - Met on the 29 Nov rerun: published LLM pass rate (10/10 fresh answers verified on the first attempt).
+  - Not done: the LLM-versus-template comparison (needs the human-reviewed sample).
 
 ### Stage 8 — Minimal UI
 
@@ -737,7 +738,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 - [x] Clean-clone reproduction: install, tests (151 passed, 13 DB tests skipped), ingest, scan (same 140 findings), matcher eval (384/384) and web build all pass.
 - [ ] Demo recording: the owner records it from the README walkthrough.
 - [ ] Optional, future: a labelled static demo on Vercel from precomputed results.
-- [x] Rerun the live Gemini eval after the free-tier quota resets (Stage 7): 18/20 answered, all verified on the first attempt (29 Nov 2026).
+- [x] Rerun the live Gemini eval after the free-tier quota resets (Stage 7): 10 fresh answers, all verified on the first attempt; 18/20 findings served (29 Nov 2026).
 - **Exit (met):** a reviewer can reproduce ingest, scan and evaluation results locally from a clean clone.
 
 ### Cut first if short on time
