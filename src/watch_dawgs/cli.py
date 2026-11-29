@@ -83,8 +83,9 @@ def _index(a) -> int:
 
     ecosystems = a.ecosystems or [e for e in feeds.OSV_ECOSYSTEMS if _has_snapshot(f"osv:{e}")]
     with _db_session() as session:
-        print(f"indexing OSV {', '.join(ecosystems)} (model download on first run)...")
-        result = build_corpus(session, ecosystems, FastEmbedder(), force=a.force, limit=a.limit)
+        embedder = FastEmbedder(gpu=True)
+        print(f"indexing OSV {', '.join(ecosystems)} on {embedder.device} (model download on first run)...")
+        result = build_corpus(session, ecosystems, embedder, force=a.force, limit=a.limit)
         session.commit()
     print({k: v for k, v in result.items() if k != "snapshots"})
     return 0

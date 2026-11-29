@@ -138,6 +138,8 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 .venv\Scripts\watch-dawgs eval retrieval --sample 300 --seed 7 --out out/eval/retrieval.json
 ```
 
+**GPU rebuild (29 Nov 2026).** With `onnxruntime-gpu` on an RTX 3050 Laptop GPU, `index build` took 150 s for the same 21,439 advisories and 78,117 chunks, against about 30 minutes on the CPU. The vectors match the CPU ones (cosine ≥ 0.999999 on 4,096 sampled chunks). Rerun on that corpus, every R@10 and CWE P@10 above was unchanged. R@1 moved by 1–2 of 300 queries (vector / package 0.710 → 0.707), because last-digit float differences reorder near-ties in the exact cosine scan. The table keeps the CPU-build numbers.
+
 ## 4. Investigation agent (Stage 7)
 
 ### Design under test

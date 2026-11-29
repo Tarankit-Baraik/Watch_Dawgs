@@ -28,10 +28,19 @@ _HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$", re.M)
 class FastEmbedder:
     name = EMBED_MODEL
 
-    def __init__(self) -> None:
+    def __init__(self, gpu: bool = False) -> None:
+        """gpu=True (index build only) uses CUDA when onnxruntime-gpu is installed, else CPU. Queries stay on CPU:
+        one short text per call, where CUDA start-up costs more than it saves. Both run fp32, so vectors match."""
+        import onnxruntime as ort
         from fastembed import TextEmbedding  # heavy import; only needed when embedding
 
-        self._model = TextEmbedding(EMBED_MODEL, cache_dir=str(feeds.data_dir() / "models"))
+        cuda = gpu and "CUDAExecutionProvider" in ort.get_available_providers()
+        if cuda:
+            ort.preload_dlls()  # CUDA/cuDNN DLLs from the nvidia-* wheels of onnxruntime-gpu[cuda,cudnn]
+        self._model = TextEmbedding(EMBED_MODEL, cache_dir=str(feeds.data_dir() / "models"), cuda=cuda)
+        session = getattr(getattr(self._model, "model", None), "model", None)  # fastembed internals; may move
+        providers = session.get_providers() if session is not None else []
+        self.device = "cuda" if "CUDAExecutionProvider" in providers else "cpu"
 
     def passages(self, texts: list[str]) -> list:
         return list(self._model.passage_embed(texts, batch_size=64))  # numpy rows: 4 bytes per value

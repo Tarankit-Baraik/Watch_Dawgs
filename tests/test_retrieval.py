@@ -34,6 +34,35 @@ def test_long_sections_are_split_and_empty_records_give_nothing():
     assert chunk_record({"summary": "  ", "details": ""}) == []
 
 
+@pytest.mark.parametrize(
+    ("gpu", "providers", "expect"),
+    [
+        (True, ["CUDAExecutionProvider", "CPUExecutionProvider"], "cuda"),
+        (True, ["CPUExecutionProvider"], "cpu"),  # CI and plain onnxruntime installs
+        (False, ["CUDAExecutionProvider", "CPUExecutionProvider"], "cpu"),  # queries never go to the GPU
+    ],
+)
+def test_embedder_uses_cuda_only_for_index_builds_with_cuda(monkeypatch, gpu, providers, expect):
+    import types
+
+    import fastembed
+    import onnxruntime
+
+    preloaded = []
+
+    def fake_model(*_, cuda, **__):
+        ep = ["CUDAExecutionProvider"] if cuda else ["CPUExecutionProvider"]
+        return types.SimpleNamespace(model=types.SimpleNamespace(model=types.SimpleNamespace(get_providers=lambda: ep)))
+
+    monkeypatch.setattr(onnxruntime, "get_available_providers", lambda: providers)
+    monkeypatch.setattr(onnxruntime, "preload_dlls", lambda: preloaded.append(1), raising=False)
+    monkeypatch.setattr(fastembed, "TextEmbedding", fake_model)
+    from watch_dawgs.retrieval import FastEmbedder
+
+    assert FastEmbedder(gpu=gpu).device == expect
+    assert bool(preloaded) == (expect == "cuda")
+
+
 def test_rrf_rewards_agreement_and_is_deterministic():
     assert rrf([[1, 2, 3], [3, 1, 4]]) == [1, 3, 2, 4]
     assert rrf([[5], [6]]) == [5, 6]  # equal score: lower id first

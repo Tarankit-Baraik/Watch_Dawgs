@@ -72,11 +72,23 @@ python -m venv .venv
    .venv\Scripts\watch-dawgs users add approver1 approver
    ```
 
-3. Build the search corpus. It takes about 30 minutes on a laptop CPU and needs the ingest step from the Quickstart.
+3. Build the search corpus. It needs the ingest step from the Quickstart, and it takes about 30 minutes on a laptop CPU.
 
    ```powershell
    .venv\Scripts\watch-dawgs index build
    ```
+
+   **Optional: use an NVIDIA GPU.** Swap in `onnxruntime-gpu` first. On an RTX 3050 Laptop GPU, embedding ran at 679 chunks/s against 50 on the CPU, and the vectors were the same (cosine ≥ 0.999999).
+
+   ```powershell
+   .venv\Scripts\pip uninstall -y onnxruntime
+   .venv\Scripts\pip install "onnxruntime-gpu[cuda,cudnn]==1.32.0"
+   ```
+
+   - The second command also installs the CUDA 13 and cuDNN 9 runtime wheels, about 1.5 GB.
+   - `index build` prints the device it used. It falls back to the CPU when no CUDA provider is available.
+   - Search queries always run on the CPU.
+   - A later `pip install -e .` brings back the CPU `onnxruntime`. If that happens, run `pip uninstall -y onnxruntime onnxruntime-gpu`, then the two commands above again.
 
 4. Start the API (docs at http://127.0.0.1:8000/docs):
 
