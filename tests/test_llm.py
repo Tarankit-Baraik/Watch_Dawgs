@@ -119,6 +119,19 @@ def test_both_models_failing_reports_both_reasons():
         client(t, fallback_model="m2").generate("sys", "prompt")
 
 
+def test_corrupt_cache_and_usage_files_do_not_break_calls(tmp_path):
+    t = Transport(OK)
+    c = client(t)
+    c.generate("sys", "prompt")
+    data = tmp_path / "data"
+    for f in [*(data / "llm_cache").glob("*.json"), data / "llm_usage.json"]:
+        f.write_text('{"text": "half', encoding="utf-8")  # as if a run was killed mid-write
+    t.responses.append(OK)
+    reply = c.generate("sys", "prompt")
+    assert not reply.cached and len(t.calls) == 2  # unreadable cache is a miss, not a crash
+    assert client(Transport()).generate("sys", "prompt").cached  # and the rewrite is complete
+
+
 def test_daily_limit_counts_attempts():
     c = client(Transport(OK, OK), daily_limit=1)
     c.generate("s", "p1")

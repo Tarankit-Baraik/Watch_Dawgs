@@ -98,7 +98,7 @@ def build_pack(session: Session, finding: Finding) -> dict:
         .where(AdvisoryChunk.advisory_id.in_(record_ids))
         .order_by(AdvisoryChunk.advisory_id, AdvisoryChunk.id)
         .limit(MAX_CHUNKS)
-    ).tuples()
+    )
     evidence = [
         {"id": f"E{n}", "chunk_id": cid, "advisory_id": adv, "section": sec, "text": text[:MAX_EVIDENCE_CHARS]}
         for n, (cid, adv, sec, text) in enumerate(rows, 1)

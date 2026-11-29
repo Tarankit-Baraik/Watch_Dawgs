@@ -379,7 +379,7 @@ def finding_evidence(session: SessionDep, finding_id: int) -> EvidenceOut:
         select(AdvisoryChunk.id, AdvisoryChunk.advisory_id, AdvisoryChunk.section, AdvisoryChunk.text)
         .where(AdvisoryChunk.advisory_id.in_(record_ids))
         .order_by(AdvisoryChunk.advisory_id, AdvisoryChunk.id)
-    ).tuples()
+    )
     chunks = [
         EvidenceChunk(chunk_id=i, advisory_id=a, section=s, text=t, url=f"https://osv.dev/vulnerability/{a}")
         for i, a, s, t in rows

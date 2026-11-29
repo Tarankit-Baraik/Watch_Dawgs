@@ -244,7 +244,7 @@ def retrieval_eval(session: Session, embedder, *, sample: int = 300, seed: int =
     corpus-wide and pre-filtered to the advisory's package. cwe_to_advisories: an official CWE name must
     rank advisories tagged with that CWE (precision@10 over distinct vulnerability groups).
     """
-    group_of = dict(session.execute(select(AdvisoryChunk.id, AdvisoryChunk.vuln_group)).tuples().all())
+    group_of = dict(session.execute(select(AdvisoryChunk.id, AdvisoryChunk.vuln_group)).all())
     with_body = set(session.scalars(select(AdvisoryChunk.advisory_id).where(AdvisoryChunk.section != "summary")))
     candidates = [
         a
@@ -273,7 +273,7 @@ def retrieval_eval(session: Session, embedder, *, sample: int = 300, seed: int =
             title[f"{mode}/{scope_name}"] = _rank_metrics(ranks)
 
     cwe_groups: dict[str, set[str]] = defaultdict(set)
-    for group, cwes in session.execute(select(Advisory.vuln_group, Advisory.cwes)).tuples():
+    for group, cwes in session.execute(select(Advisory.vuln_group, Advisory.cwes)):
         for c in cwes:
             cwe_groups[c].add(group)
     cwe = {}

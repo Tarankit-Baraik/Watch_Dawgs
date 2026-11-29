@@ -23,7 +23,7 @@ export default function FindingPage() {
         <dl className="kv">
           <dt>Status</dt><dd>{f.status}</dd>
           <dt>Identifiers</dt><dd className="mono">{f.ids.join(", ")}</dd>
-          <dt>Match</dt><dd>{f.match_type} — {f.matches.map((m) => `${m.record_id} [${m.introduced ?? "?"}, ${m.fixed ?? m.last_affected ?? "no fix"})`).join("; ")}</dd>
+          <dt>Match</dt><dd>{f.match_type} — {f.matches.map((m) => `${m.record_id} [${m.introduced ?? "?"}, ${m.fixed ?? m.last_affected ?? "no fix"}${m.fixed ? ")" : m.last_affected ? "]" : ")"}`).join("; ")}</dd>
           <dt>Fixed in</dt><dd className="mono">{f.fixed ?? "no known fixed version"}</dd>
           <dt>KEV</dt><dd>{f.kev ? `listed since ${f.kev.date_added}${f.kev.ransomware ? ", known ransomware use" : ""}` : "not listed"}</dd>
           <dt>Summary</dt><dd>{f.summary || "—"}</dd>

@@ -598,7 +598,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 - [x] Create the project folder, `pyproject.toml`, `.gitignore`, venv and pytest config.
 - [x] Write this master plan (PRD, non-goals, workflow, evaluation approach).
 - [x] `git init` and commit on `main` (section 0 rules: no AI co-author trailers).
-- [ ] Create the GitHub repo `watch-dawgs` and push `main`.
+- [x] Create the GitHub repo (`Tarankit-Baraik/Watch_Dawgs`, private) and push `main`.
 - [x] ruff lint + format config and a GitHub Actions workflow (lint, format check, tests).
 - [x] mypy: tried at Stage 5 and dropped. Its 24 findings were all annotation noise with no real bug; Pydantic validation at the boundaries and the test suite cover the risk.
 - **Exit:** clean clone → `pip install -e .[dev]` → `pytest` passes.

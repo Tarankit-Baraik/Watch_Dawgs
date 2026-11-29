@@ -56,6 +56,22 @@ def _retry_delay(e: urllib.error.HTTPError, error: dict) -> float | None:
     return None
 
 
+def _read_json(path) -> dict | None:
+    """The file's JSON, or None if it is missing or unreadable (for example half-written by a killed run)."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _write_json(path, data: dict) -> None:
+    # Write to a temporary file and then rename it, so a crash never leaves a half-written file behind.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".partial")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    tmp.replace(path)
+
+
 def _post(url: str, headers: dict, body: dict, timeout: int = 60) -> dict:
     with feeds.open_url(url, headers, timeout, json.dumps(body).encode()) as r:
         return json.loads(r.read())
@@ -109,8 +125,7 @@ class GeminiClient:
     def _generate(self, model: str, system: str, prompt: str) -> LlmReply:
         key = hashlib.sha256("\n".join([model, system, prompt]).encode()).hexdigest()
         cache = feeds.data_dir() / "llm_cache" / f"{key}.json"
-        if cache.exists():
-            hit = json.loads(cache.read_text(encoding="utf-8"))
+        if (hit := _read_json(cache)) is not None:
             return LlmReply(hit["text"], hit["model"], True, hit["usage"])
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
@@ -128,8 +143,7 @@ class GeminiClient:
             raise LlmUnavailable(f"empty answer (finishReason {candidates[0].get('finishReason')})")
         meta = data.get("usageMetadata") or {}
         usage = {"prompt_tokens": meta.get("promptTokenCount"), "output_tokens": meta.get("candidatesTokenCount")}
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"text": text, "model": model, "usage": usage}), encoding="utf-8")
+        _write_json(cache, {"text": text, "model": model, "usage": usage})
         return LlmReply(text, model, False, usage)
 
     def _call(self, body: dict, model: str) -> dict:
@@ -163,9 +177,8 @@ class GeminiClient:
     def _spend_quota(self) -> None:
         path = feeds.data_dir() / "llm_usage.json"
         today = datetime.now(UTC).date().isoformat()
-        usage = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        usage = _read_json(path) or {}
         if usage.get(today, 0) >= self._daily_limit:
             raise LlmUnavailable(f"daily limit of {self._daily_limit} requests reached (GEMINI_DAILY_LIMIT)")
         usage[today] = usage.get(today, 0) + 1
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(usage), encoding="utf-8")
+        _write_json(path, usage)

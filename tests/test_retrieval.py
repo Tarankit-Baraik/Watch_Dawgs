@@ -128,14 +128,14 @@ def corpus(db_url, tmp_path, monkeypatch):
 
 
 def _advisories(session, ids):
-    groups = dict(session.execute(select(AdvisoryChunk.id, AdvisoryChunk.advisory_id)).tuples().all())
+    groups = dict(session.execute(select(AdvisoryChunk.id, AdvisoryChunk.advisory_id)).all())
     return list(dict.fromkeys(groups[i] for i in ids))
 
 
 def test_build_groups_aliases_skips_malware_and_is_idempotent(corpus):
     s, result = corpus
     assert (result["status"], result["advisories"]) == ("built", 4)
-    groups = dict(s.execute(select(Advisory.id, Advisory.vuln_group)).tuples().all())
+    groups = dict(s.execute(select(Advisory.id, Advisory.vuln_group)).all())
     assert groups["PYSEC-2021-1"] == groups["GHSA-xpfp-f569-q3p2"] == "CVE-2021-35042"
     assert "MAL-2024-1" not in groups
     assert s.scalar(select(Advisory.packages).where(Advisory.id == "GHSA-8vj2-vxx3-667w")) == ["PyPI:pyyaml"]
