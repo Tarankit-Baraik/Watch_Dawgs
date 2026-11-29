@@ -1,4 +1,5 @@
-"""Inventory input (trust boundary): purl parsing, CycloneDX JSON and CSV into Components."""
+"""Reads uploaded inventories (CycloneDX JSON or CSV) and package URLs into Components. Uploads are untrusted,
+so this module enforces size limits and validates every field."""
 
 import csv
 import io

@@ -1,6 +1,6 @@
 # Watch_Dawgs architecture
 
-**Thesis:** the LLM explains and drafts; deterministic code decides what matches, what ranks first and which version fixes it.
+This page explains how Watch_Dawgs is put together and why. The rule that shapes everything: plain code decides what matches, what ranks first and which version fixes it. The LLM only explains and drafts.
 
 ## System overview
 
@@ -51,9 +51,9 @@ flowchart LR
 
 ## Data model
 
-`users, assets, scans, findings, tickets, ticket_findings, ticket_events (append-only), audit_log (append-only), advisories, advisory_chunks (tsvector + vector(384)), corpus_builds`. Two Alembic migrations create them. Feed snapshots stay on disk in `data/raw/` as the immutable source of truth.
+The tables are `users`, `assets`, `scans`, `findings`, `tickets`, `ticket_findings`, `ticket_events` (append-only), `audit_log` (append-only), `advisories`, `advisory_chunks` (a `tsvector` and a `vector(384)` per chunk) and `corpus_builds`. Two Alembic migrations create them. The feed snapshots stay on disk in `data/raw/` and never change; they are the source of truth.
 
-A **finding** is keyed by (asset, ecosystem, package, vulnerability group). The version is an attribute, so an upgrade that still leaves the package affected keeps the same finding open. A finding is resolved by the first scan that no longer contains it.
+A **finding** is identified by its asset, ecosystem, package and vulnerability group. The version isn't part of that key, so if you upgrade and the package is still affected, it's the same finding and it stays open. A finding is resolved by the first scan that no longer contains it.
 
 ## Design decisions
 
@@ -85,7 +85,10 @@ A **finding** is keyed by (asset, ecosystem, package, vulnerability group). The 
 | Upload over 20 MB, wrong content type, bad JSON or CSV | HTTP 413 / 415 / 422 `invalid_inventory` |
 | Partial SBOM uploaded for an asset | Findings missing from it are marked resolved (a known limitation) |
 
-## Known shortcuts (`shortcut:` comments in the code)
+## Known shortcuts
+
+These are deliberate. Each one is marked with a `shortcut:` comment in the code that says when to revisit it.
+
 
 - The matcher parses the whole OSV dump on each scan: about 7 s for PyPI + Maven, plus about 30 s for npm.
 - Scans run inside the upload request rather than on a job queue.

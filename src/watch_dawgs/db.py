@@ -1,4 +1,5 @@
-"""Postgres persistence: SQLAlchemy 2 models and engine. Schema changes go through Alembic (migrations/)."""
+"""The Postgres models and engine (SQLAlchemy 2). Change the schema only through an Alembic migration in
+migrations/."""
 
 import os
 from datetime import datetime

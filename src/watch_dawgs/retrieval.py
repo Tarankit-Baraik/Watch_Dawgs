@@ -1,6 +1,7 @@
-"""Advisory retrieval: OSV text chunked by section into Postgres; full-text search, pgvector, RRF fusion.
+"""Search over advisory text. OSV advisories are split into sections and stored in Postgres, where they can
+be searched by full text, by vector similarity (pgvector) or by both, fused with RRF.
 
-Exact identifiers never go through embeddings: callers pre-filter by advisory ids or package first.
+Exact identifiers never go through embeddings: callers filter by advisory ID or package first.
 """
 
 import json

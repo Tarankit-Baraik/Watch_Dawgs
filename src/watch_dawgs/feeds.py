@@ -1,4 +1,5 @@
-"""Feed ingestion: content-addressed snapshots plus a JSONL manifest. Readers use the latest snapshot."""
+"""Downloads the public feeds. Each download is saved as a snapshot named by its content hash, and logged in a
+JSONL manifest. Everything that reads feed data uses the latest snapshot."""
 
 import csv
 import gzip

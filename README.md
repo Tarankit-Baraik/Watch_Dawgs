@@ -1,30 +1,32 @@
 # Watch_Dawgs
 
-Vulnerability triage and remediation planning from SBOMs and public vulnerability intelligence (OSV, NVD, FIRST EPSS, CISA KEV), with evidence-bound LLM explanations.
+Watch_Dawgs takes a software bill of materials (SBOM), finds the known vulnerabilities in it and tells you what to upgrade first. It uses public data from OSV, NVD, FIRST EPSS and CISA KEV. An LLM can explain each finding, but only from the evidence it is handed.
 
-**Thesis:** the LLM explains and drafts; deterministic code decides what matches, what ranks first and which version fixes it. Every number is reproducible, and every AI claim traces to evidence.
+The idea behind it is simple. Plain code decides what matches, what ranks first and which version fixes it, so every number can be reproduced. The LLM only explains and drafts, and every claim it makes has to point back to evidence.
 
 ![Upgrade plan: one re-verified upgrade per package, ranked by risk removed](docs/images/upgrade-plan.jpg)
 
 ## What it does
 
-1. **Matches** an SBOM (CycloneDX JSON or CSV) against OSV advisories with ecosystem-specific version comparators (PEP 440, SemVer/npm, Maven), and groups aliases (CVE, GHSA, PYSEC) into one finding.
-2. **Ranks** each finding with a versioned, explainable policy (CVSS × EPSS/KEV × asset context). Every input and assumption is shown.
-3. **Plans** the smallest upgrade per package. The target is re-checked against every advisory until it is clean, and upgrades are ranked by the risk they remove.
-4. **Tracks** remediation in a role-checked ticket workflow. Approvals need a second person, and `VERIFIED` needs a re-scan, not a claim. The audit trail is append-only.
-5. **Explains** a finding from a fixed evidence pack (code-written facts plus the matched advisories' text) using the Gemini free tier. The model gets no tools, the fix is written by code, and a deterministic verifier must pass or a template is served instead.
+1. **Matches** an SBOM (CycloneDX JSON or CSV) against OSV advisories. Versions are compared the way each ecosystem compares them (PEP 440, SemVer/npm, Maven), and aliases such as CVE, GHSA and PYSEC are grouped into one finding.
+2. **Ranks** each finding with a versioned scoring policy: CVSS × EPSS/KEV × asset context. You can see every input and assumption behind a score.
+3. **Plans** the smallest upgrade for each package. The target version is checked again against every advisory until it is clean, and upgrades are ordered by how much risk they remove.
+4. **Tracks** the fix in a ticket workflow with roles. An approval needs a second person, `VERIFIED` needs a new scan that proves the fix, and the audit trail is append-only.
+5. **Explains** a finding with Gemini's free tier. The model gets a fixed evidence pack (facts written by code plus the text of the matched advisories) and no tools. Code writes the fix, and a checker must pass the answer, or a template report is shown instead.
 
-## Results (details in [docs/evaluation.md](docs/evaluation.md))
+## Results
+
+Full details are in [docs/evaluation.md](docs/evaluation.md).
 
 | What | Result |
 |---|---|
-| Matcher vs. the OSV.dev oracle | 4,000 boundary-heavy queries: precision **1.000**; recall **1.000** for Maven and **0.985** for PyPI. All real misses are legacy non-PEP 440 versions, which are deliberately not guessed. |
-| Retrieval ablation (78k chunks) | Vector + package pre-filter R@10 **0.933**, beating Postgres full-text (0.857) and RRF hybrid (0.917). Full-text ranking has no IDF, so it is not BM25. |
-| Red team (CI) | 6 prompt injections met by an obedient model: **0** reached a served report. One known gap is documented. |
-| Live Gemini (`gemini-3.5-flash`) | 29 Nov rerun: 10 fresh answers, all verified on the first attempt (18/20 findings served, 8 from cache); 2 of 12 live calls timed out at 60 s. Live red team: 0/6 injections leaked, 5 of them against live answers. |
-| KEV forecast (ML lane) | Point-in-time, leakage-tested. No model beat EPSS reliably: logistic regression's AP lead has a 95% CI that includes zero. So nothing ships, and the negative result is published ([model card](docs/model_card.md)). |
-| Self-scan | 116 of its own dependencies: fixed `pip 24.0` (6 advisories) and a matcher bug on Next.js npm ranges. Now 0 findings. |
-| Clean clone | Install, tests, ingest, scan, eval and web build reproduce from a fresh clone. |
+| Matcher vs. the OSV.dev oracle | 4,000 queries aimed at range edges: precision **1.000**; recall **1.000** for Maven and **0.985** for PyPI. The only real misses are old PyPI versions that don't follow PEP 440, which the matcher refuses to guess. |
+| Retrieval comparison (78k chunks) | Vector search filtered by package reached R@10 **0.933**. Postgres full-text got 0.857 and an RRF hybrid 0.917. Postgres full-text ranking has no IDF, so it isn't BM25. |
+| Red team (CI) | 6 prompt injections, each fed to a model that obeys them: **0** reached a served report. One known gap is written up. |
+| Live Gemini (`gemini-3.5-flash`) | On the 29 Nov rerun, all 10 fresh answers were verified on the first attempt (18 of 20 findings were served, 8 of them from cache). 2 of 12 live calls timed out at 60 s. In the live red team, 0 of 6 injections leaked, and 5 of the 6 were tested against live answers. |
+| KEV forecast (ML experiment) | Built point-in-time and tested for leakage. No model beat EPSS reliably: logistic regression's lead in AP has a 95% confidence interval that includes zero. So nothing ships, and the negative result is published in the [model card](docs/model_card.md). |
+| Self-scan | Watch_Dawgs scanned its own 116 dependencies. That found `pip 24.0` (6 advisories) and a matcher bug on Next.js npm ranges; both are fixed, and it now reports 0 findings. |
+| Clean clone | Install, tests, ingest, scan, evaluation and the web build all work from a fresh clone. |
 
 ## Architecture
 
@@ -42,7 +44,7 @@ flowchart LR
   I --> A
 ```
 
-More detail: [docs/architecture.md](docs/architecture.md) (components, data model, design decisions, failure modes) and [docs/threat_model.md](docs/threat_model.md).
+[docs/architecture.md](docs/architecture.md) covers the components, data model, design decisions and failure modes. [docs/threat_model.md](docs/threat_model.md) covers security.
 
 ## Quickstart (CLI only, about 5 minutes)
 
@@ -56,13 +58,13 @@ python -m venv .venv
 .venv\Scripts\watch-dawgs scan samples/demo-sbom-live.cdx.json --exposure internet --criticality 0.9
 ```
 
-- `samples/demo-sbom.cdx.json` also has npm components; run `ingest osv npm` first (about 230 MB).
-- `ingest nvd <sbom>` adds NVD CVSS scores. It is optional and rate limited; without it, CVSS comes from OSV vectors and GHSA labels.
-- Evaluations: `watch-dawgs eval matcher | sensitivity | retrieval | agent | ml` (`ml` needs `pip install -e .[ml]`) (see [docs/evaluation.md](docs/evaluation.md)).
+- `samples/demo-sbom.cdx.json` also has npm packages. Run `ingest osv npm` first (about 230 MB).
+- `ingest nvd <sbom>` adds CVSS scores from NVD. It's optional and rate limited. Without it, CVSS comes from OSV vectors and GHSA labels.
+- The evaluations are `watch-dawgs eval matcher | sensitivity | retrieval | agent | ml`. `ml` needs `pip install -e .[ml]`. See [docs/evaluation.md](docs/evaluation.md).
 
 ## Run the full stack
 
-1. Copy `.env.example` to `.env` (git-ignored). The CLI, the API server and Alembic read it, and your shell's variables win.
+1. Copy `.env.example` to `.env`, which Git ignores. The CLI, the API server and Alembic all read it, and variables already set in your shell take priority.
 2. Start Postgres and set up the database:
 
    ```powershell
@@ -78,19 +80,19 @@ python -m venv .venv
    .venv\Scripts\watch-dawgs index build
    ```
 
-   **Optional: use an NVIDIA GPU.** Swap in `onnxruntime-gpu` first. On an RTX 3050 Laptop GPU, embedding ran at 679 chunks/s against 50 on the CPU, and the vectors were the same (cosine ≥ 0.999999).
+   **Optional: use an NVIDIA GPU.** Install `onnxruntime-gpu` in place of `onnxruntime` first. On an RTX 3050 Laptop GPU, embedding ran at 679 chunks/s against 50 on the CPU, and the vectors were the same (cosine ≥ 0.999999). A full build took 150 s.
 
    ```powershell
    .venv\Scripts\pip uninstall -y onnxruntime
    .venv\Scripts\pip install "onnxruntime-gpu[cuda,cudnn]==1.32.0"
    ```
 
-   - The second command also installs the CUDA 13 and cuDNN 9 runtime wheels, about 1.5 GB.
-   - `index build` prints the device it used. It falls back to the CPU when no CUDA provider is available.
+   - The second command also downloads the CUDA 13 and cuDNN 9 runtime packages, about 1.5 GB.
+   - `index build` prints the device it used, and falls back to the CPU when CUDA isn't available.
    - Search queries always run on the CPU.
-   - A later `pip install -e .` brings back the CPU `onnxruntime`. If that happens, run `pip uninstall -y onnxruntime onnxruntime-gpu`, then the two commands above again.
+   - A later `pip install -e .` brings the CPU `onnxruntime` back. If that happens, run `pip uninstall -y onnxruntime onnxruntime-gpu`, then the two commands above again.
 
-4. Start the API (docs at http://127.0.0.1:8000/docs):
+4. Start the API. Its docs are at http://127.0.0.1:8000/docs.
 
    ```powershell
    .venv\Scripts\uvicorn watch_dawgs.api:app --host 127.0.0.1 --port 8000
@@ -104,23 +106,25 @@ python -m venv .venv
 
 6. Open http://localhost:3000.
 
-- **Gemini (optional):** put `GEMINI_API_KEY` in `.env`.
-  - Default model: `gemini-3.5-flash`. Override with `GEMINI_MODEL`; retired models return HTTP 404, and the UI shows Google's reason.
-  - `GEMINI_FALLBACK_MODEL` (for example `gemini-3.5-flash-lite`, about 1.5 s per probe) is tried once when the primary model fails. It uses the same key, because free-tier quotas are per model. The report records which model answered.
-  - Without a key, or when both models fail, explanations use the template and say why.
-  - Prompts carry public advisory text and code-written facts only. Free-tier terms let Google use prompts.
-- **API tests:** they need `TEST_DATABASE_URL` pointing at a database whose name ends in `_test`. Without it they are skipped.
-- **Identity:** `X-Actor` is a demo identity, **not authentication**. Keep the API on 127.0.0.1.
+A few notes:
+
+- **Gemini is optional.** Put your `GEMINI_API_KEY` in `.env`.
+  - The default model is `gemini-3.5-flash`; change it with `GEMINI_MODEL`. Retired models return HTTP 404, and the UI shows Google's reason.
+  - Set `GEMINI_FALLBACK_MODEL` (for example `gemini-3.5-flash-lite`) to get a second try when the main model fails. It uses the same key, because free-tier quotas are counted per model. The report says which model answered.
+  - With no key, or when both models fail, you get the template report and the reason.
+  - Prompts contain only public advisory text and facts written by code. Google's free-tier terms let it use prompts.
+- **API tests** need `TEST_DATABASE_URL` pointing at a database whose name ends in `_test`. Without it, they are skipped.
+- **`X-Actor` is a demo identity, not authentication.** Keep the API on 127.0.0.1.
 
 ## Demo walkthrough (2–4 minutes)
 
 1. **Overview:** set "Acting as" to `analyst1` and upload `samples/demo-sbom-live.cdx.json` with exposure `internet` and criticality `0.9`. You should see 140 findings, 10 of them P0.
-2. **Findings:** filter to P0. Open Log4Shell (`CVE-2021-44228`) and show the score breakdown: KEV override, inputs, and the `S/E/V/C` factors.
-3. **Explain this finding:** point out the cited facts (F*) and evidence (E*), the code-written fix, and the reachability question. If quota is out, the template is served and the page says why.
+2. **Findings:** filter to P0. Open Log4Shell (`CVE-2021-44228`) and walk through the score breakdown: the KEV override, the inputs and the `S/E/V/C` factors.
+3. **Explain this finding:** point out the cited facts (F*) and evidence (E*), the fix written by code, and the reachability question. If the quota has run out, the page shows the template and says why.
 4. **Upgrade plan:** show that `log4j-core 2.14.1 → 2.25.4` clears 8 findings. Create a ticket from that row.
-5. **Tickets:** move it to TRIAGED, then PROPOSED. Try APPROVED as `analyst1` and show the role error. Switch to `approver1` and approve, then move it to IN_PROGRESS and FIXED.
-6. **Try VERIFIED:** it is rejected because the latest scan still has the findings. Upload `samples/demo-sbom-live-fixed.cdx.json` (Log4j at `2.25.4`); its 8 findings resolve and VERIFIED succeeds.
-7. **Close:** open `GET /api/v1/audit?entity=ticket` and show the append-only trail.
+5. **Tickets:** move it to TRIAGED, then PROPOSED. Try APPROVED as `analyst1` to show the role error. Switch to `approver1`, approve it, then move it to IN_PROGRESS and FIXED.
+6. **Try VERIFIED:** it's rejected, because the latest scan still has the findings. Upload `samples/demo-sbom-live-fixed.cdx.json` (Log4j at `2.25.4`). Its 8 findings resolve, and VERIFIED goes through.
+7. **Close:** open `GET /api/v1/audit?entity=ticket` to show the append-only trail.
 
 | Overview | Finding with investigation | Tickets |
 |---|---|---|
@@ -128,12 +132,12 @@ python -m venv .venv
 
 ## Limitations
 
-- A finding means the vulnerable version is **present**, not that it is reachable or exploitable. There is no call-graph analysis.
-- The demo SBOMs and asset context (criticality, exposure, team) are synthetic.
-- Only PyPI, npm, Maven and Go are matched; vendor products (most of KEV) are not covered.
-- Policy v1 weights are a documented judgment, not a trained model. The severity/exploit split moves about a fifth of findings across a band.
-- The grounding verifier checks citations and where identifiers and versions come from, not semantic truth. A human-reviewed sample is still pending.
+- A finding means the vulnerable version is **present**. It doesn't mean the code is reachable or exploitable; there's no call-graph analysis.
+- The demo SBOMs and the asset context (criticality, exposure, team) are made up.
+- Only PyPI, npm, Maven and Go are matched. Vendor products, which make up most of KEV, aren't covered.
+- The policy v1 weights are a documented judgment call, not a trained model. Changing the severity/exploit split moves about a fifth of findings to another band.
+- The grounding checker verifies citations and where identifiers and versions come from. It doesn't verify that a claim is true. A human-reviewed sample is still to do.
 
 ## Project plan
 
-[first_master_WatchDawgs_plan.md](first_master_WatchDawgs_plan.md) has the full design, decisions and staged execution plan, with status.
+[first_master_WatchDawgs_plan.md](first_master_WatchDawgs_plan.md) has the full design, the decisions and the staged plan, with the status of each stage.

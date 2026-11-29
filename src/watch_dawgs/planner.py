@@ -1,4 +1,5 @@
-"""Deterministic fix planner: one upgrade per component, target re-verified against all advisories."""
+"""Plans one upgrade per component. Each target version is checked again against every advisory, so the
+plan never suggests a version that is still vulnerable."""
 
 from collections import defaultdict
 

@@ -1,6 +1,6 @@
 # Model card: KEV-addition forecast (Stage 9, not shipped)
 
-**Status:** evaluated, **not surfaced in the product**. No model beat EPSS reliably, so this is published as an inconclusive or negative result. The risk score (policy v1) does not use it and never will without a new evaluation. Code: `src/watch_dawgs/ml.py`; tests: `tests/test_ml.py`; numbers: [evaluation.md §8](evaluation.md#8-kev-addition-forecast-stage-9-ml-lane).
+**Status:** evaluated, and **not used in the product**. We tried to predict which CVEs CISA would add to KEV next, using only what EPSS knew at the time. No model beat EPSS reliably, so this card reports a negative result. The risk score (policy v1) does not use it and never will without a new evaluation. Code: `src/watch_dawgs/ml.py`; tests: `tests/test_ml.py`; numbers: [evaluation.md §8](evaluation.md#8-kev-addition-forecast-stage-9-ml-lane).
 
 ## Question
 

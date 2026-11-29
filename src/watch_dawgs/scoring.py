@@ -1,4 +1,5 @@
-"""Deterministic risk scoring: versioned policy, full breakdown, explicit assumptions. No ML, no LLM."""
+"""Risk scoring from a versioned policy file. Every score comes with its full breakdown and the assumptions
+behind it. No ML and no LLM are involved."""
 
 import math
 import tomllib

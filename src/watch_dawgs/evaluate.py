@@ -1,4 +1,5 @@
-"""Evaluation: matcher against the OSV.dev API oracle, and scoring-policy sensitivity."""
+"""Evaluations: the matcher against the OSV.dev API, scoring-policy sensitivity, the retrieval comparison and
+the investigation agent (including the red team)."""
 
 import copy
 import json

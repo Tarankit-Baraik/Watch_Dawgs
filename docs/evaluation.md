@@ -1,6 +1,6 @@
 # Watch_Dawgs evaluation results
 
-All numbers below come from real runs on 28 November 2026. The commands to reproduce them are listed under each section.
+This page has the evidence behind every result in the README. Every number comes from a real run on 28 or 29 November 2026, and each section ends with the commands to reproduce it. Negative and inconclusive results are reported the same way as the good ones.
 
 ## 1. Matcher vs. the OSV.dev oracle
 
@@ -55,7 +55,7 @@ Seed 11 by ecosystem:
 .venv\Scripts\watch-dawgs eval matcher samples/demo-sbom.cdx.json --ecosystems PyPI Maven
 ```
 
-`eval matcher` sends package names and versions to api.osv.dev. Do not point it at a private SBOM.
+`eval matcher` sends package names and versions to api.osv.dev, so don't run it on a private SBOM.
 
 ## 2. Scoring policy sensitivity (policy v1)
 

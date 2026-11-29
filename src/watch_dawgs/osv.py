@@ -1,4 +1,5 @@
-"""OSV records: per-package index from bulk dumps, range evaluation and alias grouping."""
+"""Reads OSV advisories from the bulk dumps, indexes them by package, checks version ranges and groups
+aliases (CVE, GHSA, PYSEC) that describe the same vulnerability."""
 
 import json
 import re

@@ -1,6 +1,6 @@
-"""Remediation workflow: scan persistence, the ticket state machine and the audit trail.
+"""The remediation workflow: saving scans, the ticket state machine and the audit trail.
 
-Deterministic and role-checked in this service layer; the API only translates HTTP to these calls.
+All the rules and role checks live here. The API only turns HTTP requests into calls to these functions.
 """
 
 import dataclasses

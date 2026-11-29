@@ -1,4 +1,5 @@
-"""Stage 9 ML lane: a point-in-time KEV forecast. Advisory only; it never enters the risk score.
+"""Stage 9 experiment: forecast which CVEs CISA will add to KEV, using only data known at the time. It is
+for research only and never feeds the risk score.
 
 Question: of the CVEs EPSS lists on date t that are not yet in CISA KEV, which will CISA add within H days?
 Features come only from EPSS files dated <= t. Labels come only from KEV `dateAdded` in (t, t + H].

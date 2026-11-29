@@ -1,4 +1,5 @@
-"""watch-dawgs CLI: `ingest` feed snapshots, `scan` an SBOM or CSV inventory."""
+"""The watch-dawgs command line: ingest feeds, scan an SBOM or CSV, build the search index, run the evaluations
+and manage users."""
 
 import argparse
 import json
@@ -310,7 +311,7 @@ def main(argv=None) -> int:
     sc.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
     sc.add_argument("--json", dest="json_out", help="write the full report as JSON")
     sc.add_argument("--top", type=int, default=25)
-    ev = sub.add_parser("eval", help="evaluate the matcher (vs. the OSV.dev API) or the scoring policy")
+    ev = sub.add_parser("eval", help="run an evaluation: matcher, sensitivity, retrieval, agent or ml")
     ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval", "agent", "ml"])
     ev.add_argument(
         "target", nargs="?", help="matcher: optional SBOM instead of a random sample; sensitivity: scan JSON"

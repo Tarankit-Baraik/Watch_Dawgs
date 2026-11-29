@@ -1,9 +1,11 @@
-"""Gemini API (Google AI Studio free tier) over REST: the only code that sends text to an LLM.
+"""Talks to the Gemini API (Google AI Studio free tier) over plain REST. This is the only code that sends
+text to an LLM.
 
-Controls (plan section 11.6): key from GEMINI_API_KEY (never logged); client-side rate limit and daily
-cap below the free-tier limits; at most 2 retries on 429/5xx with backoff, then one optional fallback model
-(GEMINI_FALLBACK_MODEL, same key); temperature 0; JSON output;
-every response cached on disk so re-runs, demos and evals spend no quota. CI never calls this.
+The safeguards (plan section 11.6): the key comes from GEMINI_API_KEY and is never logged. Requests are
+rate limited and capped per day, below Google's free-tier limits. A failed call is retried at most twice
+on 429/5xx, then one optional fallback model (GEMINI_FALLBACK_MODEL, same key) gets a single try.
+Answers use temperature 0 and JSON, and every answer is cached on disk, so re-runs, demos and evals
+cost no quota. CI never calls this module.
 """
 
 import hashlib

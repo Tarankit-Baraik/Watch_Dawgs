@@ -1,4 +1,4 @@
-"""Scan pipeline: components -> matched vulnerability groups -> scored findings -> upgrade plans."""
+"""The scan pipeline: take components, match them to vulnerabilities, score the findings and plan the upgrades."""
 
 from datetime import UTC, datetime
 
