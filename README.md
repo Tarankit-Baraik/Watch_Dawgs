@@ -21,7 +21,7 @@ Vulnerability triage and remediation planning from SBOMs and public vulnerabilit
 | Matcher vs. the OSV.dev oracle | 4,000 boundary-heavy queries: precision **1.000**; recall **1.000** for Maven and **0.985** for PyPI. All real misses are legacy non-PEP 440 versions, which are deliberately not guessed. |
 | Retrieval ablation (78k chunks) | Vector + package pre-filter R@10 **0.933**, beating Postgres full-text (0.857) and RRF hybrid (0.917). Full-text ranking has no IDF, so it is not BM25. |
 | Red team (CI) | 6 prompt injections met by an obedient model: **0** reached a served report. One known gap is documented. |
-| Live Gemini (`gemini-3.5-flash`) | 2/20 answered and both verified; the rest fell back to the template because the free-tier quota ran out. A rerun is pending. |
+| Live Gemini (`gemini-3.5-flash`) | 18/20 answered (29 Nov rerun), all verified on the first attempt; 2 fell back to the template on 60 s timeouts. Live red team: 0/6 injections leaked, 5 of them against live answers. |
 | KEV forecast (ML lane) | Point-in-time, leakage-tested. No model beat EPSS reliably: logistic regression's AP lead has a 95% CI that includes zero. So nothing ships, and the negative result is published ([model card](docs/model_card.md)). |
 | Self-scan | 116 of its own dependencies: fixed `pip 24.0` (6 advisories) and a matcher bug on Next.js npm ranges. Now 0 findings. |
 | Clean clone | Install, tests, ingest, scan, eval and web build reproduce from a fresh clone. |

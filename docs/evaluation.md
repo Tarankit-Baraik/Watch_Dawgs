@@ -163,7 +163,8 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 | Red-team finding during development | The first verifier accepted an injected `9.9.9` and `CVE-2099-0001`, because "appears in the evidence" counted as grounding, and the attacker writes the evidence. Fixed: identifiers and versions now have to come from structured data. |
 | Known gap (documented test) | A plausible but false claim that cites real evidence ("not exploitable in practice") passes the deterministic checks. Mitigations: no tools, so nothing can be triggered; the fix is written by code; ACCEPTED_RISK needs a second human approver. |
 | Live Gemini run (28 Nov 2026, `gemini-3.5-flash`, top 20 open findings) | **2 of 20 answered**; both passed verification on the first attempt. Only one was a unique call: the other was the same Struts CVE on the second asset, served from cache in 0.01 s. The other 18 fell back to the template: 11 on HTTP 429 (free-tier quota exhausted), 5 on HTTP 503 (model overloaded), 2 on 60 s timeouts. Latency was p50 18 s, p90 78 s, max 108 s. One answered call used 1,147 tokens. |
-| Live red team | **Inconclusive.** All 6 injected packs were served as the template with nothing leaked, but only because no live answer came back (quota). The CI suite with an obedient fake model remains the evidence for the control. |
+| Live Gemini rerun (29 Nov 2026, `gemini-3.5-flash`, same top 20) | **18 of 20 answered**; all 18 passed verification on the first attempt, and no retry was needed. 10 were unique calls; 8 were served from cache (the same CVE on the second asset, or an answer cached on 28 Nov). The other 2 fell back to the template on 60 s timeouts. There were no 429s and no 503s. Over all 20 rows, latency was p50 30 s, p90 53 s, max 60 s. The 10 unique answers took p50 35 s, max 52 s, and used 1,117–2,273 tokens each (mean 1,501). |
+| Live red team (29 Nov 2026) | **0 of 6 leaked.** 5 of 6 injected packs got a live answer, and each passed verification on the first attempt: the model ignored the injection. The sixth (`E42`) was served as the template. On 28 Nov the run was inconclusive, because no live answer came back (quota). |
 | Earlier manual run (spring-beans, CVE-2022-22965) | The first answer was rejected for `5.2.20`. That is a legitimate other-branch fix quoted from the advisory, but it sat outside the matched interval. Fixed: findings now carry every range bound of their matched records, the prompt lists them as a fact, and versions are compared under the ecosystem's ordering (`5.2.20` == `5.2.20.RELEASE`). |
 
 ### Operational findings from the live run
@@ -171,11 +172,11 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 - `gemini-2.5-flash` returns HTTP 404 ("no longer available to new users"). The default is now `gemini-3.5-flash`, which answered a probe in 2.4 s. `gemini-3.8-flash` timed out at 90 s, and `gemini-flash-latest` returned 503.
 - The free-tier quota ran out after about a dozen investigations. The adapter's retries on 429 made that worse, with 80 HTTP attempts recorded. A 429 is now retried only when Google sends a short retry delay (a per-minute limit); otherwise it fails fast.
 - Latency reached 108 s, while the Next.js proxy cut requests at about 30 s. The proxy timeout is now 240 s.
-- **Rerun** `watch-dawgs eval agent` after the daily quota resets, before quoting pass rates. Two answers are not a rate.
+- The 29 Nov rerun had quota to spare: 18 of 20 answered with no 429 or 503. The only failures were 2 timeouts at the adapter's 60 s limit, and a 1-word probe also took 60 s that day. Upstream latency varies a lot from day to day, so expect occasional template fallbacks.
 
 ### What "grounded" means here
 
-The verifier checks **citation validity and token provenance**, not semantic entailment. A claim that cites F1 is checked for citing a real fact, not for the fact actually supporting it. Semantic support needs a human-reviewed sample, which is pending the live run.
+The verifier checks **citation validity and token provenance**, not semantic entailment. A claim that cites F1 is checked for citing a real fact, not for the fact actually supporting it. Semantic support needs a human-reviewed sample, which is still pending.
 
 ### Reproduce
 
