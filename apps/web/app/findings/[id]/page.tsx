@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useState } from "react";
 import { BandBadge, ErrorBox, useLoad } from "@/components/ui";
-import { api, type EvidenceChunk, type FindingDetail, type Investigation, type Ticket } from "@/lib/api";
+import { api, type AuditEntry, type EvidenceChunk, type FindingDetail, type Investigation, type Ticket } from "@/lib/api";
 
 export default function FindingPage() {
   const { id } = useParams<{ id: string }>();
   const finding = useLoad<FindingDetail>(`/api/v1/findings/${id}`);
   const evidence = useLoad<{ chunks: EvidenceChunk[]; missing_advisories: string[] }>(`/api/v1/findings/${id}/evidence`);
+  const past = useLoad<AuditEntry[]>(`/api/v1/audit?entity=finding&entity_id=${id}&limit=20`);
   const f = finding.data;
 
   if (finding.error) return <ErrorBox error={finding.error} />;
@@ -36,7 +37,8 @@ export default function FindingPage() {
         <dl className="kv">{Object.entries(s.inputs).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
         {s.assumptions.length > 0 && (<><h3>Assumptions</h3><ul>{s.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></>)}
       </section>
-      <Investigate findingId={f.id} />
+      <Investigate findingId={f.id} onDone={past.reload} />
+      <PastInvestigations entries={past.data} error={past.error} />
       <CreateTicket findingId={f.id} disabled={f.status !== "open"} />
       <section aria-labelledby="ev-h">
         <h2 id="ev-h">Evidence (matched advisories)</h2>
@@ -53,15 +55,16 @@ export default function FindingPage() {
   );
 }
 
-function Investigate({ findingId }: { findingId: number }) {
+function Investigate({ findingId, onDone }: { findingId: number; onDone: () => void }) {
   const [inv, setInv] = useState<Investigation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function run() {
+  async function run(mode: "auto" | "template") {
     setBusy(true);
     setError(null);
     try {
-      setInv(await api<Investigation>(`/api/v1/findings/${findingId}/investigate`, { method: "POST" }));
+      setInv(await api<Investigation>(`/api/v1/findings/${findingId}/investigate?mode=${mode}`, { method: "POST" }));
+      onDone();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -72,7 +75,8 @@ function Investigate({ findingId }: { findingId: number }) {
   return (
     <section aria-labelledby="inv-h">
       <h2 id="inv-h">Investigation</h2>
-      <button onClick={run} disabled={busy}>{busy ? "Investigating…" : "Explain this finding"}</button>
+      <button onClick={() => run("auto")} disabled={busy}>{busy ? "Investigating…" : "Explain this finding"}</button>{" "}
+      <button onClick={() => run("template")} disabled={busy}>Template only (no LLM)</button>
       <ErrorBox error={error} />
       {inv && r && (
         <div>
@@ -104,13 +108,40 @@ function Investigate({ findingId }: { findingId: number }) {
   );
 }
 
+// Each investigation is written to the audit log; this lists the earlier ones for this finding.
+function PastInvestigations({ entries, error }: { entries: AuditEntry[] | null; error: string | null }) {
+  const runs = entries?.filter((a) => a.action === "investigation.created") ?? [];
+  return (
+    <section aria-labelledby="past-h">
+      <h2 id="past-h">Earlier investigations</h2>
+      <ErrorBox error={error} />
+      {entries && runs.length === 0 && <p>None yet.</p>}
+      {runs.map((a) => {
+        const d = a.detail as { mode?: string; llm?: { model?: string } | null; fallback_reason?: string | null; report?: unknown };
+        return (
+          <details key={a.id}>
+            <summary>
+              {a.at.slice(0, 19).replace("T", " ")} · {a.actor} · {d.mode}
+              {d.llm?.model ? ` (${d.llm.model})` : ""}
+              {d.fallback_reason ? ` · ${d.fallback_reason}` : ""}
+            </summary>
+            <pre>{JSON.stringify(d.report, null, 2)}</pre>
+          </details>
+        );
+      })}
+    </section>
+  );
+}
+
 function CreateTicket({ findingId, disabled }: { findingId: number; disabled: boolean }) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   async function create() {
     setError(null);
     try {
-      setTicket(await api<Ticket>("/api/v1/tickets", { method: "POST", body: JSON.stringify({ finding_ids: [findingId] }) }));
+      const body = { finding_ids: [findingId], ...(title.trim() ? { title: title.trim() } : {}) };
+      setTicket(await api<Ticket>("/api/v1/tickets", { method: "POST", body: JSON.stringify(body) }));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -118,6 +149,7 @@ function CreateTicket({ findingId, disabled }: { findingId: number; disabled: bo
   return (
     <section aria-labelledby="t-h">
       <h2 id="t-h">Remediation</h2>
+      <label>Title (optional) <input value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="default: Upgrade <package>" /></label>{" "}
       <button onClick={create} disabled={disabled || !!ticket}>Create ticket for this finding</button>{" "}
       <span className="muted">or group it by upgrade on the asset&apos;s upgrade plan.</span>
       <ErrorBox error={error} />

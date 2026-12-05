@@ -125,3 +125,23 @@ export type Investigation = {
   facts: { id: string; text: string }[];
   evidence: { id: string; advisory_id: string; section: string; url: string }[];
 };
+
+export type AuditEntry = {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  entity: string;
+  entity_id: number;
+  detail: Record<string, unknown>;
+};
+
+export type IngestRun = {
+  fetched_at: string;
+  source: string;
+  status: string;
+  sha256?: string;
+  bytes?: number;
+  records?: number;
+  path?: string;
+};

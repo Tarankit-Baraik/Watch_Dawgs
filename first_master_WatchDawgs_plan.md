@@ -714,7 +714,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
   - APPROVED as the analyst was rejected with the role message, then approved by approver1;
   - the finding detail page shows the score breakdown, evidence and template explanation.
 - [ ] Deferred: Playwright (and its ~150 MB browser download). The workflow rules are covered by the API end-to-end tests; the UI is a thin client.
-- [ ] Not exercised in the browser: the file-upload form. The same upload went through the Next.js proxy with curl.
+- [x] Browser-checked on 5 Dec 2026: the file-upload form, one ticket for several selected findings, team and asset filters, template-only and LLM investigations, earlier investigations from the audit log, a titled ticket, a refused and then accepted disposition, and the audit log page.
 - **Exit (met):** the full workflow runs in the browser on the local stack.
 
 ### Stage 9 — ML lane (optional)

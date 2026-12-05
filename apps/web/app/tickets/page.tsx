@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { Fragment, useState } from "react";
 import { BandBadge, ErrorBox, useLoad } from "@/components/ui";
-import { api, type Ticket } from "@/lib/api";
+import { api, type Asset, type Ticket } from "@/lib/api";
 
 // Dispositions are offered but never preselected: the default is the forward step.
 const SIDE_EXITS = new Set(["FALSE_POSITIVE", "NOT_APPLICABLE", "ACCEPTED_RISK"]);
@@ -11,8 +12,11 @@ const STATES = ["", "OPEN", "TRIAGED", "PROPOSED", "APPROVED", "IN_PROGRESS", "F
 export default function TicketsPage() {
   const [state, setState] = useState("");
   const [overdue, setOverdue] = useState(false);
+  const [assetId, setAssetId] = useState("");
+  const assets = useLoad<Asset[]>("/api/v1/assets");
   const q = new URLSearchParams();
   if (state) q.set("state", state);
+  if (assetId) q.set("asset_id", assetId);
   if (overdue) q.set("overdue", "true");
   const tickets = useLoad<Ticket[]>(`/api/v1/tickets?${q}`);
   return (
@@ -20,6 +24,7 @@ export default function TicketsPage() {
       <h1>Tickets</h1>
       <div className="row panel">
         <label>State<select value={state} onChange={(e) => setState(e.target.value)}>{STATES.map((s) => <option key={s} value={s}>{s || "all"}</option>)}</select></label>
+        <label>Asset<select value={assetId} onChange={(e) => setAssetId(e.target.value)}><option value="">all</option>{assets.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         <label className="actor"><input type="checkbox" checked={overdue} onChange={(e) => setOverdue(e.target.checked)} /> overdue only</label>
         <span className="muted">VERIFIED needs a re-scan without the finding; approvals need a second person.</span>
       </div>
@@ -60,7 +65,7 @@ function TicketRow({ ticket: t, onChange }: { ticket: Ticket; onChange: () => vo
       <p>
         <BandBadge band={t.band} /> <b>#{t.id} {t.title}</b> <span className="tag">{t.state}</span>{" "}
         {t.overdue && <span className="tag" style={{ color: "var(--p0)" }}>overdue</span>}
-        <span className="muted"> · by {t.author} · due {t.due_at.slice(0, 10)} · findings {t.finding_ids.join(", ")}</span>
+        <span className="muted"> · by {t.author} · due {t.due_at.slice(0, 10)} · findings {t.finding_ids.map((id, i) => <Fragment key={id}>{i > 0 && ", "}<Link href={`/findings/${id}`}>{id}</Link></Fragment>)}</span>
         {t.expires_at && <span className="muted"> · accepted until {t.expires_at.slice(0, 10)}</span>}
       </p>
       {t.next_states.length > 0 ? (

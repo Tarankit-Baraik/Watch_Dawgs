@@ -20,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/">Overview</Link>
             <Link href="/findings">Findings</Link>
             <Link href="/tickets">Tickets</Link>
+            <Link href="/audit">Audit log</Link>
             <Link href="/about">Data &amp; methodology</Link>
           </nav>
           <ActorPicker />

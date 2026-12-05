@@ -124,7 +124,7 @@ A few notes:
 4. **Upgrade plan:** show that `log4j-core 2.14.1 → 2.25.4` clears 8 findings. Create a ticket from that row.
 5. **Tickets:** move it to TRIAGED, then PROPOSED. Try APPROVED as `analyst1` to show the role error. Switch to `approver1`, approve it, then move it to IN_PROGRESS and FIXED.
 6. **Try VERIFIED:** it's rejected, because the latest scan still has the findings. Upload `samples/demo-sbom-live-fixed.cdx.json` (Log4j at `2.25.4`). Its 8 findings resolve, and VERIFIED goes through.
-7. **Close:** open `GET /api/v1/audit?entity=ticket` to show the append-only trail.
+7. **Close:** open the **Audit log** page (or `GET /api/v1/audit?entity=ticket`) to show the append-only trail.
 
 | Overview | Finding with investigation | Tickets |
 |---|---|---|
@@ -141,3 +141,7 @@ A few notes:
 ## Project plan
 
 [first_master_WatchDawgs_plan.md](first_master_WatchDawgs_plan.md) has the full design, the decisions and the staged plan, with the status of each stage.
+
+## Licence
+
+Watch_Dawgs is licensed under the [Apache License 2.0](LICENSE). The public data it downloads (OSV, FIRST EPSS, CISA KEV and NVD) keeps its own terms; see [NOTICE](NOTICE). This product uses the NVD API but is not endorsed or certified by the NVD.

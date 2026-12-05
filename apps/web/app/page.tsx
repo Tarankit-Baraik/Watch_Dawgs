@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { BandBadge, ErrorBox, useLoad } from "@/components/ui";
-import { api, type Asset } from "@/lib/api";
+import { api, type Asset, type IngestRun } from "@/lib/api";
 
-type IngestRuns = { latest_age_hours: Record<string, number> };
+type IngestRuns = { latest_age_hours: Record<string, number>; runs: IngestRun[] };
 type ScanResult = { scan_id: number; asset: string; new: number; still_open: number; reopened: number; resolved: number;
   stats: { findings: number; by_band: Record<string, number> }; skipped_components: Record<string, number> };
 
@@ -13,7 +13,7 @@ const BANDS = ["P0", "P1", "P2", "P3"] as const;
 
 export default function Overview() {
   const assets = useLoad<Asset[]>("/api/v1/assets");
-  const feeds = useLoad<IngestRuns>("/api/v1/ingest-runs?limit=1");
+  const feeds = useLoad<IngestRuns>("/api/v1/ingest-runs?limit=20");
   return (
     <>
       <h1>Overview</h1>
@@ -52,6 +52,19 @@ export default function Overview() {
               <span key={s} className="tag" style={{ marginRight: 8 }}>{s}: {h} h old</span>
             ))}
           </p>
+        )}
+        {feeds.data && feeds.data.runs.length > 0 && (
+          <details>
+            <summary>Last {feeds.data.runs.length} ingest runs</summary>
+            <table>
+              <thead><tr><th>Fetched (UTC)</th><th>Source</th><th>Status</th><th>Bytes</th><th>SHA-256</th></tr></thead>
+              <tbody>
+                {feeds.data.runs.map((r, i) => (
+                  <tr key={i}><td>{r.fetched_at.slice(0, 19).replace("T", " ")}</td><td>{r.source}</td><td>{r.status}</td><td>{r.bytes ?? ""}</td><td>{r.sha256?.slice(0, 16) ?? ""}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
         )}
       </section>
     </>
