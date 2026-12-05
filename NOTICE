@@ -1,0 +1,22 @@
+Watch_Dawgs
+Copyright 2026 Tarankit Baraik
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Data sources
+------------
+Watch_Dawgs downloads public vulnerability data at run time. None of this data
+is stored in this repository. Each source keeps its own terms:
+
+- OSV (https://osv.dev): advisory records, under the licence of each source
+  database (see https://google.github.io/osv.dev/data/).
+- FIRST EPSS (https://www.first.org/epss): exploit prediction scores.
+- CISA Known Exploited Vulnerabilities catalog
+  (https://www.cisa.gov/known-exploited-vulnerabilities-catalog).
+- NVD (https://nvd.nist.gov): This product uses the NVD API but is not
+  endorsed or certified by the NVD.
+
+Model
+-----
+The search index uses sentence-transformers/all-MiniLM-L6-v2 (Apache-2.0),
+downloaded at run time.
