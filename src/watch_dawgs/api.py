@@ -16,7 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException
 
@@ -313,6 +313,14 @@ async def upload_sbom(
     return ScanResult(**await run_in_threadpool(work))
 
 
+@router.get("/api/v1/users")
+def list_users(session: SessionDep) -> list[dict]:
+    """Seeded demo identities for the UI's profile picker (usernames and roles only)."""
+    return [
+        {"username": u, "role": r} for u, r in session.execute(select(User.username, User.role).order_by(User.username))
+    ]
+
+
 @router.get("/api/v1/assets")
 def list_assets(session: SessionDep) -> list[AssetOut]:
     counts: dict[int, dict[str, int]] = {}
@@ -336,8 +344,18 @@ def list_findings(
     status: Literal["open", "resolved", "all"] = "open",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    sort: Literal["priority", "risk_desc", "risk_asc", "package", "newest"] = "priority",
 ) -> FindingPage:
     q = select(Finding).join(Asset, Asset.id == Finding.asset_id)
+    if search:  # case-insensitive substring of package or vulnerability id; strpos needs no LIKE escaping
+        needle = search.strip().lower()
+        q = q.where(
+            or_(
+                func.strpos(func.lower(Finding.package), needle) > 0,
+                func.strpos(func.lower(Finding.vuln_group), needle) > 0,
+            )
+        )
     if priority:
         q = q.where(Finding.band == priority)
     if team:
@@ -347,20 +365,15 @@ def list_findings(
     if status != "all":
         q = q.where(Finding.resolved_scan_id.is_(None) if status == "open" else Finding.resolved_scan_id.is_not(None))
     total = session.scalar(select(func.count()).select_from(q.subquery())) or 0
-    rows = session.scalars(q.order_by(Finding.band, Finding.risk.desc(), Finding.id).limit(limit).offset(offset))
+    order = {
+        "priority": (Finding.band, Finding.risk.desc()),
+        "risk_desc": (Finding.risk.desc(),),
+        "risk_asc": (Finding.risk,),
+        "package": (Finding.package, Finding.band),
+        "newest": (Finding.first_seen_scan_id.desc(),),
+    }[sort]
+    rows = session.scalars(q.order_by(*order, Finding.id).limit(limit).offset(offset))
     return FindingPage(total=total, items=[FindingBrief.model_validate(f) for f in rows])
-
-
-@router.get("/api/v1/assets/{asset_id}/findings")
-def asset_findings(
-    session: SessionDep,
-    asset_id: int,
-    status: Literal["open", "resolved", "all"] = "open",
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
-) -> FindingPage:
-    _get(session, Asset, asset_id, "asset")
-    return list_findings(session, asset_id=asset_id, status=status, limit=limit, offset=offset)
 
 
 @router.get("/api/v1/findings/{finding_id}")
@@ -504,9 +517,16 @@ def list_audit(
     session: SessionDep,
     entity: Annotated[str | None, Query(max_length=32)] = None,
     entity_id: int | None = None,
+    actor: Annotated[str | None, Query(max_length=64)] = None,
+    action: Annotated[str | None, Query(max_length=64)] = None,
+    order: Literal["desc", "asc"] = "desc",
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[AuditOut]:
-    q = select(AuditLog).order_by(AuditLog.id.desc()).limit(limit)
+    q = select(AuditLog).order_by(AuditLog.id.desc() if order == "desc" else AuditLog.id).limit(limit)
+    if actor:
+        q = q.where(AuditLog.actor == actor)
+    if action:
+        q = q.where(AuditLog.action == action)
     if entity:
         q = q.where(AuditLog.entity == entity)
     if entity_id is not None:

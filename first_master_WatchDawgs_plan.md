@@ -484,7 +484,7 @@ What decision does it support? At what timestamp does it run? Which fields are k
 GET  /health                          liveness and readiness
 POST /api/v1/sboms                    upload and validate an SBOM or CSV, create asset and scan
 GET  /api/v1/assets                   list assets
-GET  /api/v1/assets/{id}/findings     findings for an asset
+GET  /api/v1/findings?asset_id={id}  findings for an asset
 GET  /api/v1/findings?priority=&team= ranked queue with filters and pagination
 GET  /api/v1/findings/{id}            evidence, match detail and score breakdown
 GET  /api/v1/findings/{id}/score      score breakdown and assumptions only

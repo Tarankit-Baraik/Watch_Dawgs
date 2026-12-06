@@ -118,11 +118,11 @@ A few notes:
 
 ## Demo walkthrough (2–4 minutes)
 
-1. **Overview:** set "Acting as" to `analyst1` and upload `samples/demo-sbom-live.cdx.json` with exposure `internet` and criticality `0.9`. You should see 140 findings, 10 of them P0.
+1. **Upload SBOM:** pick `analyst1` under "Working as" in the sidebar, then upload `samples/demo-sbom-live.cdx.json` with exposure Internet-facing and criticality `0.90`. You should see 140 findings, 10 of them P0; the **Overview** shows the combined picture.
 2. **Findings:** filter to P0. Open Log4Shell (`CVE-2021-44228`) and walk through the score breakdown: the KEV override, the inputs and the `S/E/V/C` factors.
-3. **Explain this finding:** point out the cited facts (F*) and evidence (E*), the fix written by code, and the reachability question. If the quota has run out, the page shows the template and says why.
+3. **Explain with AI:** point out the cited facts (F*) and evidence (E*), the fix written by code, and the reachability question. If the quota has run out, the page shows the template and says why.
 4. **Upgrade plan:** show that `log4j-core 2.14.1 → 2.25.4` clears 8 findings. Create a ticket from that row.
-5. **Tickets:** move it to TRIAGED, then PROPOSED. Try APPROVED as `analyst1` to show the role error. Switch to `approver1`, approve it, then move it to IN_PROGRESS and FIXED.
+5. **Tickets:** move it to TRIAGED, then PROPOSED. As `analyst1`, APPROVED is locked ("Needs the approver role"). Switch to `approver1`, approve it, then move it to IN_PROGRESS and FIXED.
 6. **Try VERIFIED:** it's rejected, because the latest scan still has the findings. Upload `samples/demo-sbom-live-fixed.cdx.json` (Log4j at `2.25.4`). Its 8 findings resolve, and VERIFIED goes through.
 7. **Close:** open the **Audit log** page (or `GET /api/v1/audit?entity=ticket`) to show the append-only trail.
 

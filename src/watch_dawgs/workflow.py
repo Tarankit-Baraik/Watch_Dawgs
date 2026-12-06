@@ -169,7 +169,8 @@ def check_transition(
 
 def create_ticket(session: Session, actor: User, finding_ids: list[int], title: str | None, now: datetime) -> Ticket:
     ids = sorted(set(finding_ids))
-    findings = list(session.scalars(select(Finding).where(Finding.id.in_(ids))))
+    # Row locks, taken in id order: a concurrent request for the same findings waits here, then sees this ticket.
+    findings = list(session.scalars(select(Finding).where(Finding.id.in_(ids)).order_by(Finding.id).with_for_update()))
     if len(findings) != len(ids):
         missing = sorted(set(ids) - {f.id for f in findings})
         raise WorkflowError(404, "finding_not_found", f"unknown finding ids: {missing}")
