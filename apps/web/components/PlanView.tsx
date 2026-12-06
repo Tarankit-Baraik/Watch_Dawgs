@@ -27,16 +27,6 @@ export function PlanView({ assetId }: { assetId: string | null }) {
       <PageIntro
         title="Upgrade plans"
         lede="The smallest set of package upgrades that removes the most risk, worked out for each application from its latest scan."
-        aim="Turn many findings into a few concrete upgrades, ordered by how much risk each one removes."
-        audience="Engineers scheduling fixes; leads deciding what goes into the next release."
-        does="Shows one recommended version per package, re-checked against every advisory, with the findings each upgrade clears."
-        flow={[
-          { label: "Latest scan", sub: "per application" },
-          { label: "Candidate versions", sub: "from advisory fix data" },
-          { label: "Re-check target", sub: "against all advisories" },
-          { label: "Rank", sub: "by risk removed", on: true },
-          { label: "Ticket" },
-        ]}
       />
 
       <div className="toolbar">

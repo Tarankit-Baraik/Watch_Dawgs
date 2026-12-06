@@ -6,7 +6,7 @@ import { Fragment, Suspense, useEffect, useState } from "react";
 import { BandBadge, ErrorBox, Icon, Loading, PageIntro, PresenceNote, RiskScore, Section, useActor, useLoad } from "@/components/ui";
 import { BAND_INFO, BANDS, api, type Asset, type FindingBrief, type Ticket } from "@/lib/api";
 
-const PAGE = 50;
+const SIZES = [25, 50, 100, 200]; // 200 is the API maximum per page
 const SORTS = [
   { value: "priority", label: "Priority" },
   { value: "risk_desc", label: "Highest risk" },
@@ -34,6 +34,7 @@ function Findings() {
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  const [size, setSize] = useState(50);
   const [selected, setSelected] = useState<number[]>([]);
   const [title, setTitle] = useState("");
   const [made, setMade] = useState<Ticket | null>(null);
@@ -51,7 +52,7 @@ function Findings() {
   const assets = useLoad<Asset[]>("/api/v1/assets");
   const teams = [...new Set((assets.data ?? []).map((a) => a.owner_team).filter(Boolean))] as string[];
   const names = new Map(assets.data?.map((a) => [a.id, a.name]));
-  const q = new URLSearchParams({ status, sort, limit: String(PAGE), offset: String(offset) });
+  const q = new URLSearchParams({ status, sort, limit: String(size), offset: String(offset) });
   if (assetId) q.set("asset_id", assetId);
   if (priority) q.set("priority", priority);
   if (team) q.set("team", team);
@@ -88,16 +89,6 @@ function Findings() {
       <PageIntro
         title="Findings"
         lede="Every known vulnerability found in your applications, ranked by risk. Open one to see why it ranks where it does."
-        aim="Decide what to fix first, with the reason for every ranking one click away."
-        audience="Analysts triaging work; engineers checking what affects their service."
-        does="Lists matched vulnerabilities with their risk score. Select open findings to group them into one remediation ticket."
-        flow={[
-          { label: "SBOM components" },
-          { label: "OSV match", sub: "version in affected range" },
-          { label: "Risk score", sub: "0–100, banded P0–P3", on: true },
-          { label: "Investigation", sub: "open a row" },
-          { label: "Ticket" },
-        ]}
       />
 
       <div className="toolbar" role="search">
@@ -269,13 +260,20 @@ function Findings() {
                 </tbody>
               </table>
               <div className="pager">
-                <button className="btn sm ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
+                <button className="btn sm ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - size))}>
                   Previous
                 </button>
-                <span>
-                  {offset + 1}–{Math.min(offset + PAGE, page.data.total)} of {page.data.total}
+                <span className="row">
+                  {offset + 1}–{Math.min(offset + size, page.data.total)} of {page.data.total}
+                  <select value={size} onChange={(e) => reset(() => setSize(Number(e.target.value)))} aria-label="Rows per page" style={{ height: 30 }}>
+                    {SIZES.map((n) => (
+                      <option key={n} value={n}>
+                        Show {n}
+                      </option>
+                    ))}
+                  </select>
                 </span>
-                <button className="btn sm ghost" disabled={offset + PAGE >= page.data.total} onClick={() => setOffset(offset + PAGE)}>
+                <button className="btn sm ghost" disabled={offset + size >= page.data.total} onClick={() => setOffset(offset + size)}>
                   Next
                 </button>
               </div>

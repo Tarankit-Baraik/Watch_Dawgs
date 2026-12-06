@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BandBadge, ErrorBox, Icon, Notice, PageIntro, Section, useActor, useLoad } from "@/components/ui";
+import { BandBadge, ErrorBox, Icon, PageIntro, useActor, useLoad } from "@/components/ui";
 import { BAND_INFO, BANDS, api, type Asset, type Band, type ScanResult } from "@/lib/api";
 
 const EXPOSURE = [
@@ -65,25 +65,18 @@ export default function UploadPage() {
   const reachable = BANDS.filter((b) => b === "P3" || ceiling >= Number(BAND_INFO[b].range.split("–")[0]) || (b === "P0" && expFactor === 1));
   const critBand = CRITICALITY.find((r) => crit >= r.from && crit <= r.to + 0.001);
 
+  const blocked = !actor ? "Choose a profile in the sidebar first." : !file ? "Choose a file first." : null;
+
   return (
     <>
       <PageIntro
         title="Upload SBOM"
-        lede="Add or refresh one application's software inventory. It is scanned immediately and that application's findings are updated."
-        aim="Bring an application's dependency list in, with the context needed to rank its risk."
-        audience="Analysts and engineers who own an application's build or release."
-        does="Choose a file, describe the application, and start a scan. Re-uploading the same application reconciles its findings."
-        flow={[
-          { label: "SBOM file", sub: "your inventory" },
-          { label: "Validate", sub: "format, size, fields" },
-          { label: "Match", sub: "against OSV advisories" },
-          { label: "Score", sub: "with your context" },
-          { label: "Findings", sub: "new, still open, resolved", on: true },
-        ]}
+        lede="Add or refresh one application's software inventory. It is scanned at once and that application's findings are updated."
       />
 
-      <form onSubmit={submit}>
-        <Section title="1 · Inventory file" desc="One application per file, up to 20 MB and 50,000 components.">
+      <form onSubmit={submit} className="upload">
+        <div className="stack">
+          <h2 className="kicker">Inventory</h2>
           <label
             className={`drop${over ? " over" : ""}`}
             onDragOver={(e) => {
@@ -98,156 +91,102 @@ export default function UploadPage() {
             }}
           >
             <input type="file" accept=".json,.csv,application/json,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            <Icon name={file ? "file" : "upload"} size={30} />
-            {file ? (
-              <>
-                <b>{file.name}</b>
-                <span className="muted small">{(file.size / 1024).toFixed(1)} KB · click to choose a different file</span>
-              </>
-            ) : (
-              <>
-                <b>Drop a file here or click to browse</b>
-                <span className="muted small">e.g. shop-api.cdx.json (CycloneDX 1.4+ JSON) or shop-api.csv</span>
-              </>
-            )}
+            <Icon name={file ? "file" : "upload"} size={28} />
+            <b>{file ? file.name : "Drop a file here or click to browse"}</b>
+            <span className="muted small">{file ? `${(file.size / 1024).toFixed(1)} KB · click to replace` : "CycloneDX JSON or CSV, up to 20 MB"}</span>
           </label>
-          <div className="grid-2 small muted" style={{ marginTop: 18, gap: 28 }}>
-            <p style={{ margin: 0 }}>
-              <b style={{ color: "var(--text)" }}>CycloneDX JSON</b> needs <code>&quot;bomFormat&quot;: &quot;CycloneDX&quot;</code> and a package URL per component, e.g.{" "}
-              <code>pkg:pypi/django@4.2.1</code>. Scope <code>required</code> counts as runtime; <code>optional</code> or <code>excluded</code> as development.
-            </p>
-            <p style={{ margin: 0 }}>
-              <b style={{ color: "var(--text)" }}>CSV</b> needs the header <code>app, owner_team, package, version, ecosystem, scope</code>. Ecosystem is <code>pypi</code>,{" "}
-              <code>npm</code>, <code>maven</code> (as <code>group:artifact</code>) or <code>go</code>. Other ecosystems are skipped and counted.
-            </p>
-          </div>
-        </Section>
-
-        <Section title="2 · Application details" desc="Optional. Leave a field blank to keep the value saved for this application.">
-          <div className="grid-2" style={{ gap: 20 }}>
+          <div className="grid-2" style={{ gap: 16 }}>
             <label className="field">
               <span>Application name</span>
-              <input value={app} onChange={(e) => setApp(e.target.value)} placeholder="Taken from the SBOM if blank" list="known-apps" maxLength={200} />
+              <input value={app} onChange={(e) => setApp(e.target.value)} placeholder="From the SBOM if blank" list="known-apps" maxLength={200} />
               <datalist id="known-apps">{assets.data?.map((a) => <option key={a.id} value={a.name} />)}</datalist>
-              <span className="help">Use an existing name to update that application.</span>
             </label>
             <label className="field">
               <span>Owning team</span>
               <input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="e.g. payments-platform" list="known-teams" maxLength={200} />
               <datalist id="known-teams">{teams.map((t) => <option key={t} value={t} />)}</datalist>
-              <span className="help">Used to filter findings by team.</span>
             </label>
           </div>
-        </Section>
-
-        <Section
-          title="3 · Exposure"
-          desc="How reachable the application is. Wider exposure raises risk because more people can try to attack it."
-          actions={
-            exposure && (
-              <button type="button" className="btn link small" onClick={() => setExposure("")}>
-                Clear choice
-              </button>
-            )
-          }
-        >
-          <div className="choices" role="radiogroup" aria-label="Exposure">
-            {EXPOSURE.map((x) => (
-              <label key={x.value} className="choice">
-                <input type="radio" name="exposure" value={x.value} checked={exposure === x.value} onChange={() => setExposure(x.value)} />
-                <span className="spread" style={{ flexWrap: "nowrap" }}>
-                  <b>{x.label}</b>
-                  <span className="mono">×{x.factor.toFixed(1)}</span>
-                </span>
-                <span>{x.text}</span>
-              </label>
-            ))}
+          <div className="row">
+            <button className="btn lg" disabled={busy || !!blocked}>
+              <Icon name="upload" size={16} /> {busy ? "Scanning… (about 10–40 s)" : "Upload and scan"}
+            </button>
+            {blocked && <span className="muted small">{blocked}</span>}
           </div>
-          <p className="help" style={{ marginTop: 10 }}>
-            Blank keeps the saved value. A new application is then assumed internet-facing, and the assumption is shown on each finding.
-          </p>
-        </Section>
+          <ErrorBox error={error} />
+          {result && <ResultCard r={result} />}
+        </div>
 
-        <Section title="4 · Business criticality" desc="How much harm a compromise would cause: a number from 0.50 to 1.00 that scales every finding's risk.">
+        <div className="stack">
           <div className="stack-sm">
             <div className="spread">
-              <label className="check">
-                <input type="checkbox" checked={critSet} onChange={(e) => setCritSet(e.target.checked)} /> Set criticality for this upload
-              </label>
-              <span className="stat-value" style={{ fontSize: "1.5rem", opacity: critSet ? 1 : 0.4 }}>
-                {crit.toFixed(2)} <span className="muted small">{critBand?.label}</span>
-              </span>
+              <h2 className="kicker">Exposure</h2>
+              {exposure && (
+                <button type="button" className="btn link small" onClick={() => setExposure("")}>
+                  Clear
+                </button>
+              )}
             </div>
-            <input type="range" min={0.5} max={1} step={0.05} value={crit} disabled={!critSet} aria-label="Criticality" onChange={(e) => setCrit(Number(e.target.value))} />
-            <div className="choices">
-              {CRITICALITY.map((r) => (
-                <div key={r.label} className={`choice${critSet && r === critBand ? " on" : ""}`}>
-                  <span className="spread" style={{ flexWrap: "nowrap" }}>
-                    <b>{r.label}</b>
-                    <span className="mono">
-                      {r.from.toFixed(2)}–{r.to.toFixed(2)}
-                    </span>
-                  </span>
-                  <span>{r.text}</span>
-                </div>
+            <div className="choices three" role="radiogroup" aria-label="Exposure">
+              {EXPOSURE.map((x) => (
+                <label key={x.value} className="choice" title={x.text}>
+                  <input type="radio" name="exposure" value={x.value} checked={exposure === x.value} onChange={() => setExposure(x.value)} />
+                  <b>{x.label}</b>
+                  <span className="mono">×{x.factor.toFixed(1)}</span>
+                </label>
               ))}
             </div>
-            <span className="help">The labels guide the choice. The score uses the exact number set.</span>
-          </div>
-        </Section>
-
-        <Section title="Impact preview" desc="How these choices cap the highest score any finding in this application can reach.">
-          <div className="panel">
-            <div className="spread" style={{ alignItems: "flex-start", gap: 24 }}>
-              <div className="formula">
-                <span className="term">
-                  {effCrit.toFixed(2)}
-                  <small>criticality</small>
-                </span>
-                <span className="op">×</span>
-                <span className="term">
-                  {expFactor.toFixed(1)}
-                  <small>exposure</small>
-                </span>
-                <span className="op">×</span>
-                <span className="term">
-                  1.0<small>runtime</small>
-                </span>
-                <span className="op">=</span>
-                <span className="term result">
-                  {c.toFixed(2)}
-                  <small>context C</small>
-                </span>
-              </div>
-              <div className="stack-sm" style={{ gap: 6 }}>
-                <span className="small">
-                  Highest possible risk <b>{ceiling}</b> / 100
-                </span>
-                <span className="row small" style={{ gap: 12 }}>
-                  Reachable:
-                  {reachable.map((b) => (
-                    <BandBadge key={b} band={b as Band} />
-                  ))}
-                </span>
-              </div>
-            </div>
-            <p className="muted small" style={{ margin: "16px 0 0" }}>
-              Development-only dependencies are multiplied by 0.4. A vulnerability on the CISA known-exploited list in an internet-facing runtime dependency is always P0.
-            </p>
           </div>
 
-          <div className="stack-sm" style={{ marginTop: 24 }}>
-            {!actor && <Notice tone="warn">Choose a profile in the sidebar first. Uploads are recorded under that name.</Notice>}
-            <div className="row">
-              <button className="btn lg" disabled={busy || !file || !actor}>
-                <Icon name="upload" size={16} /> {busy ? "Scanning… (about 10–40 s)" : "Upload and scan"}
-              </button>
-              {!file && <span className="muted small">Choose a file in step 1.</span>}
+          <div className="stack-sm">
+            <div className="spread">
+              <h2 className="kicker">Criticality</h2>
+              <label className="check small">
+                <input type="checkbox" checked={critSet} onChange={(e) => setCritSet(e.target.checked)} /> Set for this upload
+              </label>
             </div>
-            <ErrorBox error={error} />
-            {result && <ResultCard r={result} />}
+            <div className="row" style={{ flexWrap: "nowrap", gap: 16, opacity: critSet ? 1 : 0.5 }}>
+              <input type="range" min={0.5} max={1} step={0.05} value={crit} disabled={!critSet} aria-label="Criticality" title={critBand?.text} onChange={(e) => setCrit(Number(e.target.value))} style={{ flex: 1 }} />
+              <span className="mono">{crit.toFixed(2)}</span>
+              <span className="muted small" style={{ width: 110 }}>
+                {critBand?.label}
+              </span>
+            </div>
           </div>
-        </Section>
+
+          <div className="stack-sm">
+            <h2 className="kicker">Impact</h2>
+            <div className="formula">
+              <span className="term">
+                {effCrit.toFixed(2)}
+                <small>criticality</small>
+              </span>
+              <span className="op">×</span>
+              <span className="term">
+                {expFactor.toFixed(1)}
+                <small>exposure</small>
+              </span>
+              <span className="op">×</span>
+              <span className="term">
+                1.0<small>runtime</small>
+              </span>
+              <span className="op">=</span>
+              <span className="term result">
+                {c.toFixed(2)}
+                <small>context C</small>
+              </span>
+            </div>
+            <div className="spread small">
+              <span>
+                Highest possible risk <b>{ceiling}</b>/100 · reachable
+              </span>
+              {reachable.map((b) => (
+                <BandBadge key={b} band={b as Band} />
+              ))}
+            </div>
+          </div>
+
+        </div>
       </form>
     </>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AiTag, BandBadge, Bars, Flow, Icon, Notice, PageIntro, Section, VerifiedTag } from "@/components/ui";
+import { AiTag, BandBadge, Bars, Flow, Icon, Notice, PageIntro, Section, Stat, VerifiedTag, WORKFLOW } from "@/components/ui";
 import { BAND_INFO, BANDS } from "@/lib/api";
 
 const GLOSSARY: [string, string][] = [
@@ -25,10 +25,45 @@ const GLOSSARY: [string, string][] = [
   ["Grounding check", "Automatic test that every AI statement cites evidence and uses only verified identifiers and versions."],
 ];
 
+const FEATURES = [
+  ["Precise version matching", "OSV ranges, each ecosystem's own version rules."],
+  ["Explainable risk score", "One published formula, every input shown."],
+  ["Upgrade plans", "The smallest upgrade clearing every advisory."],
+  ["Two-person approval", "Fixes and accepted risk need a reviewer."],
+  ["Evidence-bound AI", "Must cite sources, or the answer is withheld."],
+  ["Append-only audit trail", "Every scan, change and explanation, kept."],
+];
+
+/** What happens on each workspace page, in the order of the workflow bar. */
+const STEP_TEXT: Record<string, React.ReactNode> = {
+  "/upload": (
+    <>
+      Add an application&apos;s dependency list as CycloneDX 1.4+ JSON (one package URL per component) or CSV (<code>app, owner_team, package, version, ecosystem, scope</code>
+      ), with its exposure and business criticality. Those two inputs are why the same package can rank P0 in one application and P3 in another. Re-uploading an
+      application reconciles its findings instead of duplicating them.
+    </>
+  ),
+  "/findings": "Every matched vulnerability, ranked by a 0–100 risk score. A finding opens on its score breakdown, evidence and an optional AI explanation. Filter by application or team, and bundle open findings of one application into a single ticket.",
+  "/plans": "One target version per affected package, re-checked against every known advisory and sorted by the risk it removes. A single upgrade often clears several findings.",
+  "/tickets": "Each fix follows one reviewed path from Open to Verified. Approvers sign off on fixes and accepted risk, never on their own tickets. The band sets the deadline, and Verified needs a fresh scan without the ticket's findings.",
+  "/audit": "Every scan, ticket change and AI explanation is written in the same transaction as the change itself and can never be edited or deleted. Filter by person, action or record to trace any decision.",
+};
+
 const PRINCIPLES = [
   { icon: "flow", title: "Explainable and reproducible", text: "The same inputs always produce the same ranking. Every score shows its formula, inputs and assumptions." },
   { icon: "shield", title: "Presence is not exploitability", text: "A finding means a vulnerable version is installed. Whether your code reaches it is not assessed." },
   { icon: "sparkle", title: "AI is labelled, facts are verified", text: "AI text is marked in violet and checked against evidence. Facts from structured data carry a green check." },
+];
+
+const CONTENTS = [
+  ["#glance", "At a glance"],
+  ["#steps", "Workflow"],
+  ["#how", "How it works"],
+  ["#scoring", "Risk scoring"],
+  ["#workflow", "Tickets"],
+  ["#ai", "AI explanations"],
+  ["#limits", "Limitations"],
+  ["#glossary", "Glossary"],
 ];
 
 export default function About() {
@@ -37,10 +72,34 @@ export default function About() {
       <PageIntro
         title="Data & methodology"
         lede="How Watch_Dawgs reaches every number it shows: the data it uses, the rules it applies, how well they were measured, and where they stop."
-        aim="Make every ranking explainable and every claim checkable."
-        audience="Anyone who needs to trust, audit or challenge a result: analysts, approvers, auditors, engineers."
-        does="Documents the data sources, matching, scoring, planning, workflow and AI checks, with their measured accuracy and known limits."
       />
+      <nav className="jump" aria-label="On this page" style={{ justifyContent: "flex-start" }}>
+        {CONTENTS.map(([href, label]) => (
+          <a key={href} href={href} className="btn sm ghost">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      {/* 1 · The product */}
+      <Section id="glance" title="At a glance" desc="Measured results, then what the product does.">
+        <div className="stats" style={{ marginTop: 0 }}>
+          <Stat label="Matching precision" value="1.000" hint="vs OSV.dev, 4,000 sampled queries" />
+          <Stat label="Ecosystems" value="4" hint="PyPI, npm, Maven, Go" />
+          <Stat label="Evidence recall@10" value="0.933" hint="meaning search, same package" />
+          <Stat label="AI attacks through" value="0 / 6" hint="prompt-injection red team" />
+          <Stat label="Scoring policy" value="v1" hint="versioned, published formula" />
+        </div>
+        <ul className="checklist" style={{ marginTop: 36 }}>
+          {FEATURES.map(([t, d]) => (
+            <li key={t}>
+              <Icon name="check" size={18} />
+              <b>{t}</b>
+              {d}
+            </li>
+          ))}
+        </ul>
+      </Section>
 
       <Section id="why" title="Why Watch_Dawgs exists" desc="Too many alerts, too little context.">
         <div className="grid-3">
@@ -57,6 +116,24 @@ export default function About() {
         </div>
       </Section>
 
+      <Section id="steps" title="Workflow" desc="The five workspace steps, in order. Overview sums them up: combined open findings, the most urgent items, open tickets and feed freshness.">
+        <div className="panel">
+          <Flow label="Workflow" steps={WORKFLOW} />
+        </div>
+        <ol className="journey" style={{ marginTop: 20 }}>
+          {WORKFLOW.map((s, i) => (
+            <li key={s.href}>
+              <span className="n">{String(i + 1).padStart(2, "0")}</span>
+              <b>{s.label}</b>
+              <span className="text">{STEP_TEXT[s.href]}</span>
+              <Link href={s.href} className="go" aria-label={`Open ${s.label}`} title={`Open ${s.label}`}>
+                <Icon name="arrow" size={16} />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </Section>
+
       <Section id="principles" title="Principles" desc="Three rules the interface never breaks.">
         <div className="grid-3">
           {PRINCIPLES.map((p) => (
@@ -71,6 +148,7 @@ export default function About() {
         </div>
       </Section>
 
+      {/* 2 · The method, in the order data moves through it */}
       <Section id="how" title="How it works" desc="Deterministic code decides what matches, what ranks first and which version fixes it. The AI only explains, and only on request.">
         <div className="panel stack">
           <Flow
@@ -95,42 +173,34 @@ export default function About() {
           />
         </div>
         <p style={{ marginTop: 20 }}>
-          The backend is a Python service (FastAPI) over PostgreSQL 16 with the pgvector extension. This web app talks only to its own server, which forwards{" "}
-          <code>/api</code> requests to the backend, so the backend is never exposed to the browser.
+          A Python service (FastAPI) over PostgreSQL 16 with pgvector. The web app forwards <code>/api</code> requests through its own server, so the backend is never
+          exposed to the browser.
         </p>
-        <ul>
-          <li>
-            <code>sbom.py</code> reads uploads and enforces limits (20 MB, 50,000 components, valid package URLs).
-          </li>
-          <li>
-            <code>osv.py</code> and <code>versions.py</code> walk advisory ranges using each ecosystem&apos;s version rules and group aliases (CVE, GHSA) into one finding.
-          </li>
-          <li>
-            <code>scoring.py</code> applies the versioned policy file <code>scoring_v1.toml</code>; <code>planner.py</code> picks upgrades.
-          </li>
-          <li>
-            <code>workflow.py</code> holds the ticket state machine, role checks, deadlines and the audit log.
-          </li>
-          <li>
-            <code>retrieval.py</code>, <code>investigate.py</code> and <code>llm.py</code> build the evidence pack, check AI answers and call Gemini.
-          </li>
-        </ul>
-      </Section>
-
-      <Section id="finding" title="What a finding means" desc="A finding says a vulnerable version is present. It does not say the vulnerability can be exploited in your application.">
-        <Notice icon="shield">
-          <b>Presence, not reachability.</b> Watch_Dawgs checks whether an installed version falls inside an advisory&apos;s affected range. It does not analyse your code
-          to see whether the vulnerable function is ever called, so some findings will matter less than their score suggests.
-        </Notice>
-        <p style={{ marginTop: 16 }}>
-          A finding is identified by its application, ecosystem, package and <i>vulnerability group</i>: all IDs that describe the same problem (for example a CVE and
-          its GHSA alias) are merged, so one problem never appears twice. Version is an attribute: upgrading to a version that is still affected keeps the same
-          finding open.
-        </p>
-        <p>
-          Each new scan of an application <b>reconciles</b> its findings: new ones are added, ones no longer present are marked resolved, and resolved ones that come
-          back are reopened. This is what makes &quot;Verified&quot; on a ticket meaningful.
-        </p>
+        <div className="panel flush">
+          <table>
+            <thead>
+              <tr>
+                <th>Module</th>
+                <th>Responsibility</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ["sbom.py", "Reads uploads; enforces 20 MB, 50,000 components and valid package URLs"],
+                ["osv.py · versions.py", "Walk advisory ranges with each ecosystem's version rules; merge CVE and GHSA aliases into one finding"],
+                ["scoring.py", "Applies the versioned policy file scoring_v1.toml"],
+                ["planner.py", "Chooses upgrade targets"],
+                ["workflow.py", "Ticket state machine, role checks, deadlines and the audit log"],
+                ["retrieval.py · investigate.py · llm.py", "Build the evidence pack, check AI answers and call Gemini"],
+              ].map(([m, r]) => (
+                <tr key={m}>
+                  <td className="mono nowrap">{m}</td>
+                  <td>{r}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <Section id="sources" title="Data sources" desc="Four public feeds. Each download is saved as a dated snapshot with a SHA-256 fingerprint, and every scan records which snapshots it used.">
@@ -161,17 +231,25 @@ export default function About() {
             </tbody>
           </table>
         </div>
+        <div className="panel stack-sm" style={{ marginTop: 20 }}>
+          <h3>When CVSS is missing, each fallback is tried in order and recorded on the finding</h3>
+          <Flow
+            label="CVSS fallback order"
+            steps={[
+              { label: "NVD CVSS", sub: "primary" },
+              { label: "CVSS v3 vector", sub: "computed from the advisory" },
+              { label: "GitHub severity", sub: "Critical 9.5 · High 8.0 · Moderate 5.5 · Low 2.0" },
+              { label: "Policy default", sub: "5.0" },
+            ]}
+          />
+        </div>
         <p style={{ marginTop: 20 }}>
-          Feeds are downloaded over HTTPS only, validated, and stored under content-addressed file names. Existing snapshots are never modified, so any past scan can
-          be reproduced exactly. Snapshot ages appear on the <Link href="/overview">Overview</Link>.
-        </p>
-        <p>
-          When CVSS is missing from NVD, Watch_Dawgs computes it from the advisory&apos;s CVSS v3 vector, then falls back to the GitHub severity label (Critical 9.5, High
-          8.0, Moderate 5.5, Low 2.0), and finally to a policy default of 5.0. Each fallback is recorded on the finding.
+          Feeds are fetched over HTTPS only, validated and stored under content-addressed names. Snapshots are never modified, so any past scan can be reproduced
+          exactly. Snapshot ages appear on the <Link href="/overview">Overview</Link>.
         </p>
       </Section>
 
-      <Section id="matching" title="Version matching" desc="Each ecosystem orders versions differently. Watch_Dawgs uses the right rules for each, and was checked against OSV.dev's own answers.">
+      <Section id="matching" title="Version matching" desc="Each ecosystem orders versions differently. Watch_Dawgs applies the right rules for each, checked against OSV.dev's own answers.">
         <div className="grid-2">
           <div className="panel stack-sm">
             <h3>Agreement with OSV.dev, 4,000 sampled queries</h3>
@@ -201,18 +279,39 @@ export default function About() {
           </div>
         </div>
         <p style={{ marginTop: 20 }}>
-          No false positives were found. All missed PyPI matches are legacy versions that are not valid PEP 440 (such as <code>essex-rc2</code>) or advisories that changed
-          after the snapshot. Watch_Dawgs refuses to guess the order of invalid versions and reports them as &quot;unevaluated ranges&quot; on the scan instead.
+          No false positives were found. Every missed PyPI match is a legacy version that is not valid PEP 440 (such as <code>essex-rc2</code>) or an advisory that
+          changed after the snapshot. Invalid versions are never ordered by guesswork; the scan reports them as &quot;unevaluated ranges&quot;. Advisory free text is
+          untrusted: package names, identifiers and versions come only from structured fields, compared under the ecosystem&apos;s ordering.
         </p>
-        <p>
-          Advisory free text is treated as untrusted. Package names, identifiers and versions are only ever taken from the structured advisory fields and compared
-          under the ecosystem&apos;s ordering.
+      </Section>
+
+      <Section id="finding" title="What a finding means" desc="A vulnerable version is present. That does not mean the vulnerability can be exploited in your application.">
+        <Notice icon="shield">
+          <b>Presence, not reachability.</b> Watch_Dawgs checks whether an installed version falls inside an advisory&apos;s affected range. It does not analyse your code
+          for calls to the vulnerable function, so some findings matter less than their score suggests.
+        </Notice>
+        <p style={{ marginTop: 16 }}>
+          A finding is keyed by application, ecosystem, package and <i>vulnerability group</i>, which merges every ID for the same problem (for example a CVE and its
+          GHSA alias), so one problem never appears twice. Version is an attribute: upgrading to a version that is still affected keeps the same finding open.
         </p>
+        <div className="panel stack-sm">
+          <h3>Each new scan reconciles the application&apos;s findings, which is what gives &quot;Verified&quot; on a ticket its meaning</h3>
+          <dl className="kv">
+            <dt>New</dt>
+            <dd>present now, absent from the previous scan</dd>
+            <dt>Still open</dt>
+            <dd>present in both scans</dd>
+            <dt>Resolved</dt>
+            <dd>no longer present</dd>
+            <dt>Reopened</dt>
+            <dd>resolved earlier, present again</dd>
+          </dl>
+        </div>
       </Section>
 
       <Section id="scoring" title="Risk scoring" desc="One published formula, no machine learning and no AI. Every input, weight and default is shown on each finding.">
         <div className="stack">
-          <div className="formula">
+          <div className="formula ruled">
             <span className="term">
               S = CVSS ÷ 10<small>severity</small>
             </span>
@@ -225,7 +324,6 @@ export default function About() {
             <span className="term">
               C = crit × exposure × scope<small>context</small>
             </span>
-            <span className="op">=</span>
             <span className="term result">
               Risk = 100 · V · C<small>0–100</small>
             </span>
@@ -292,42 +390,69 @@ export default function About() {
               </tbody>
             </table>
           </div>
-          <div className="grid-2">
+          <div className="panel flush">
+            <table>
+              <thead>
+                <tr>
+                  <th>Worked example</th>
+                  <th>Severity S</th>
+                  <th>Exploitation E</th>
+                  <th className="num">V</th>
+                  <th>Context C</th>
+                  <th className="num">Risk</th>
+                  <th>Band</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Log4Shell in a public shop</td>
+                  <td className="mono">CVSS 10 → 1.00</td>
+                  <td className="mono">KEV → 1.00</td>
+                  <td className="mono num">1.00</td>
+                  <td className="mono">1.0 × 1.0 × 1.0 = 1.00</td>
+                  <td className="mono num">100</td>
+                  <td>
+                    <BandBadge band="P0" />
+                  </td>
+                </tr>
+                <tr>
+                  <td>High-severity bug in an internal tool</td>
+                  <td className="mono">CVSS 7.5 → 0.75</td>
+                  <td className="mono">√0.04 → 0.20</td>
+                  <td className="mono num">0.3925</td>
+                  <td className="mono">0.75 × 0.7 × 1.0 = 0.525</td>
+                  <td className="mono num">20.6</td>
+                  <td>
+                    <BandBadge band="P3" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="grid-3">
             <div>
-              <h3>Worked examples</h3>
-              <ul>
-                <li>
-                  <b>Log4Shell in a public shop:</b> CVSS 10 gives S = 1.0; on KEV gives E = 1.0; V = 0.35 + 0.65 = 1.0; criticality 1.0, internet, runtime gives C = 1.0. Risk =
-                  100, so P0.
-                </li>
-                <li>
-                  <b>A high-severity bug in an internal tool:</b> CVSS 7.5 gives S = 0.75; EPSS 0.04 gives E = √0.04 = 0.20; V = 0.2625 + 0.13 = 0.3925; criticality 0.75 ×
-                  internal 0.7 × runtime 1.0 gives C = 0.525. Risk = 20.6, so P3.
-                </li>
-              </ul>
-              <h3 style={{ marginTop: 20 }}>Missing inputs</h3>
+              <h3>Missing inputs</h3>
               <p>
-                Missing values use documented defaults: CVSS 5.0, EPSS 0.1, criticality 0.75, exposure internet, scope runtime. Each use is listed under
-                &quot;Assumptions&quot; on the finding, so a reviewer can see when a score rests on a default.
+                Documented defaults apply: CVSS 5.0, EPSS 0.1, criticality 0.75, exposure internet, scope runtime. Each use is listed under &quot;Assumptions&quot; on the
+                finding.
               </p>
             </div>
             <div>
-              <h3>Why the square root of EPSS?</h3>
+              <h3>Why the square root of EPSS</h3>
+              <p>Most EPSS values are far below 0.1. The square root spreads them, so a real rise in exploitation probability moves the score, still capped at 1.0.</p>
+            </div>
+            <div>
+              <h3>Sensitivity</h3>
               <p>
-                Most EPSS values are tiny (well under 0.1). The square root spreads them out so that a meaningful rise in exploitation probability moves the score,
-                while still capping at 1.0.
-              </p>
-              <h3 style={{ marginTop: 20 }}>How sensitive is the ranking?</h3>
-              <p>
-                Moving the severity weight by ±0.10 changed the band of 19–25% of demo findings, mostly between P2 and P3. Moving the exposure or scope multipliers by
-                ±0.10 changed none. The weights are a documented judgement, not a trained model, and any change requires a new policy version and a re-score.
+                Moving the severity weight by ±0.10 changed the band of 19–25% of demo findings, mostly P2 and P3; the exposure and scope multipliers changed none. The
+                weights are a documented judgement, not a trained model; any change needs a new policy version and a re-score.
               </p>
             </div>
           </div>
         </div>
       </Section>
 
-      <Section id="planner" title="Upgrade planning" desc="For each affected package, the planner recommends one target version that is re-checked against every known advisory for that package.">
+      <Section id="planner" title="Upgrade planning" desc="One target version per affected package, re-checked against every known advisory for that package.">
         <div className="panel">
           <Flow
             steps={[
@@ -338,15 +463,31 @@ export default function About() {
             ]}
           />
         </div>
+        <dl className="kv" style={{ marginTop: 20 }}>
+          <dt>
+            <span className="tag ok">Clears all</span>
+          </dt>
+          <dd>The target version is affected by no known advisory.</dd>
+          <dt>
+            <span className="tag warn">Partial</span>
+          </dt>
+          <dd>The target still has advisories with no fix yet.</dd>
+          <dt>
+            <span className="tag danger">No fix yet</span>
+          </dt>
+          <dd>No release fixes this package&apos;s vulnerabilities.</dd>
+          <dt>
+            <span className="tag">Major version</span>
+          </dt>
+          <dd>Flagged, because the upgrade may need code changes.</dd>
+        </dl>
         <p style={{ marginTop: 20 }}>
-          A version that fixes one advisory can still be affected by another. The planner re-matches each candidate against every advisory for the package until the
-          result is clean, or reports what remains (&quot;Partial&quot;). Packages with no published fix are listed as &quot;No fix yet&quot;. Upgrades that change the major
-          version are flagged, because they may need code changes. Plans are ranked by the total risk points they remove. The recommended fix shown on a finding always
-          comes from this planner, never from the AI.
+          A version that fixes one advisory can still be affected by another, so each candidate is re-matched until the result is clean or the remainder is reported.
+          Plans rank by total risk points removed. The fix shown on a finding always comes from this planner, never from the AI.
         </p>
       </Section>
 
-      <Section id="workflow" title="Tickets, approvals & deadlines" desc="Every fix follows one reviewed path. Approving needs a second person, and verification needs proof from a new scan.">
+      <Section id="workflow" title="Tickets, approvals & deadlines" desc="Every fix follows one reviewed path. Approval needs a second person; verification needs proof from a new scan.">
         <div className="panel stack">
           <Flow
             label="Ticket path"
@@ -370,12 +511,12 @@ export default function About() {
             <Bars neutral rows={BANDS.map((b) => ({ label: <BandBadge band={b} long />, value: BAND_INFO[b].sla, display: `${BAND_INFO[b].sla} days` }))} />
           </div>
           <ul>
-            <li>The ticket author can never approve their own ticket, and only the approver or admin role can approve or accept risk.</li>
-            <li>Moving to Verified is refused while the latest scan still shows any of the ticket&apos;s findings.</li>
-            <li>Accepted risk reopens automatically when it expires; the automatic change is logged under the actor &quot;system&quot;.</li>
+            <li>Authors never approve their own tickets; only the approver or admin role approves or accepts risk.</li>
+            <li>Verified is refused while the latest scan still shows any of the ticket&apos;s findings.</li>
+            <li>Accepted risk reopens automatically on expiry, logged under the actor &quot;system&quot;.</li>
             <li>False positive and Not applicable can be reopened.</li>
-            <li>A ticket can group several findings from one application; its band and deadline come from the most urgent one.</li>
-            <li>The selected profile is sent with each request as the acting identity. There is no sign-in; add single sign-on before any shared deployment.</li>
+            <li>A ticket can group findings from one application; its band and deadline follow the most urgent.</li>
+            <li>The selected profile is the acting identity, sent with each request. There is no sign-in; add single sign-on before any shared deployment.</li>
           </ul>
         </div>
       </Section>
@@ -384,7 +525,7 @@ export default function About() {
         id="ai"
         title={
           <span className="row" style={{ gap: 10 }}>
-            AI explanations: where Gemini is used <AiTag text="AI" />
+            AI explanations <AiTag text="AI" />
           </span>
         }
         desc="Gemini is called in exactly one place in the product: the Explain with AI button on a finding."
@@ -403,7 +544,7 @@ export default function About() {
           </div>
           <div className="grid-2" style={{ gap: 16 }}>
             <Notice tone="ai">
-              <b>AI-generated text</b> is shown in a violet panel with a sparkle label. It is wording written by a model from the evidence it was given.
+              <b>AI-generated text</b> appears in a violet panel with a sparkle label: wording written by a model from the evidence it was given.
             </Notice>
             <Notice icon="check">
               <b>Verified facts</b> carry a green check. They come from structured data and code: matches, scores, versions and the recommended fix.
@@ -434,25 +575,25 @@ export default function About() {
             </div>
           </div>
           <div className="grid-2">
-            <div>
-              <h3>Call sites</h3>
-              <p>
-                The web route <code>POST /api/v1/findings/&#123;id&#125;/investigate?mode=auto</code> (the Explain with AI button) and the offline evaluation command{" "}
-                <code>watch-dawgs eval agent</code>. Both go through <code>investigate.py</code> to <code>llm.py</code>, the only code that sends text to an LLM.
-                &quot;Template only&quot; never calls Gemini. Tests and CI never call it.
-              </p>
-              <h3 style={{ marginTop: 20 }}>Model and limits</h3>
-              <p>
+            <dl className="kv">
+              <dt>Call sites</dt>
+              <dd>
+                <code>POST /api/v1/findings/&#123;id&#125;/investigate?mode=auto</code> (the button) and the offline command <code>watch-dawgs eval agent</code>. Both reach{" "}
+                <code>llm.py</code>, the only code that sends text to an LLM, through <code>investigate.py</code>. Template only, tests and CI never call Gemini.
+              </dd>
+              <dt>Model</dt>
+              <dd>
                 <code>gemini-3.5-flash</code> on the Google AI Studio free tier, with <code>gemini-3.5-flash-lite</code> as a single-try fallback on the same key.
-                Temperature 0, JSON output, rate-limited (default 10 requests a minute, 200 a day), and every answer is cached on disk so repeats cost no quota. The API
-                key lives only in the server&apos;s environment.
-              </p>
-              <h3 style={{ marginTop: 20 }}>What the model receives</h3>
-              <p>
-                Facts about the finding (IDs, package, versions, score, KEV and EPSS data) and the matched advisory text. It gets no tools and cannot browse, run code or
-                change anything.
-              </p>
-            </div>
+              </dd>
+              <dt>Limits</dt>
+              <dd>Temperature 0, JSON output, 10 requests a minute and 200 a day by default. Answers are cached on disk, so repeats cost no quota.</dd>
+              <dt>Input</dt>
+              <dd>
+                Finding facts (IDs, package, versions, score, KEV and EPSS data) and the matched advisory text. No tools: it cannot browse, run code or change anything.
+              </dd>
+              <dt>Key</dt>
+              <dd>Held only in the server&apos;s environment.</dd>
+            </dl>
             <div>
               <h3>Grounding checks, applied to every answer before it is shown</h3>
               <ul>
@@ -460,12 +601,12 @@ export default function About() {
                 <li>CVE and GHSA identifiers must belong to this finding&apos;s record;</li>
                 <li>versions must appear in the finding&apos;s structured data, compared under the ecosystem&apos;s ordering;</li>
                 <li>no links, images or HTML (links come only from the evidence list);</li>
-                <li>the recommended fix is always replaced with the planner&apos;s before checking, so the model cannot change it.</li>
+                <li>the recommended fix is replaced with the planner&apos;s before checking, so the model cannot change it.</li>
               </ul>
               <p style={{ marginTop: 12 }}>
                 A failing answer gets one retry with the problems listed. If it fails again, or the service is unavailable, a template built from the same evidence is
-                shown with the reason. <b>Known gap:</b> a plausible but false claim that cites real evidence can pass these checks, which is why the fix comes from code
-                and accepting risk needs a human approver.
+                shown with the reason. <b>Known gap:</b> a plausible but false claim that cites real evidence can pass, which is why the fix comes from code and accepting
+                risk needs a human approver.
               </p>
             </div>
           </div>
@@ -487,10 +628,10 @@ export default function About() {
           />
         </div>
         <p style={{ marginTop: 20 }}>
-          Each advisory is cut into passages (the summary, then the details split at their headings) and stored twice: as a full-text index and as a 384-number
-          &quot;meaning&quot; vector from the <code>all-MiniLM-L6-v2</code> model, searched with pgvector. Limiting the search to the finding&apos;s package first
-          (pre-filter) gave the best results. The evidence panel on a finding does not rank anything: it shows exactly the advisories that matched. npm and Go advisories
-          are matched but not yet in the library, so their evidence shows as &quot;not in the local library&quot;.
+          Each advisory is split into passages (the summary, then the details at their headings) and stored twice: as a full-text index and as a 384-number meaning
+          vector from <code>all-MiniLM-L6-v2</code>, searched with pgvector. Filtering to the finding&apos;s package first gave the best results. The evidence panel
+          itself ranks nothing: it shows exactly the advisories that matched. npm and Go advisories are matched but not yet in the library, so their evidence reads
+          &quot;not in the local library&quot;.
         </p>
       </Section>
 
@@ -513,6 +654,7 @@ export default function About() {
         </p>
       </Section>
 
+      {/* 3 · Evidence and limits */}
       <Section id="research" title="Research: forecasting KEV additions" desc="An experiment to predict which vulnerabilities CISA will add to KEV. The result was inconclusive, so it is not used in the product.">
         <div className="grid-2">
           <div className="panel stack-sm">
@@ -539,13 +681,10 @@ export default function About() {
           </div>
         </div>
         <p style={{ marginTop: 20 }}>
-          Models were trained only on data available at each prediction date (quarterly from July 2022) and tested from January 2025, with tests that prove no future
-          data leaks in. The simple model looks better on average, but its 95% confidence interval against EPSS crosses zero and it won only 4 of 7 test dates, so the
-          lead is not reliable. Random guessing would score about 0.0001.
-        </p>
-        <p>
-          Main lesson: most vulnerabilities had a low EPSS before being added to KEV, which suggests EPSS reacts to exploitation more than it predicts it. This is one
-          reason KEV membership, not EPSS, triggers the P0 override.
+          Models used only data available at each prediction date (quarterly from July 2022) and were tested from January 2025, with tests proving no future data leaks
+          in. Random guessing scores about 0.0001. The simple model leads on average, but its 95% confidence interval against EPSS crosses zero and it won only 4 of 7
+          test dates, so the lead is not reliable. Most vulnerabilities had a low EPSS before joining KEV, which suggests EPSS reacts to exploitation more than it
+          predicts it; this is one reason KEV membership, not EPSS, triggers the P0 override.
         </p>
       </Section>
 

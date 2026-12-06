@@ -45,9 +45,6 @@ export default function TicketsPage() {
       <PageIntro
         title="Tickets"
         lede="Every fix moves through the same reviewed path, from triage to a verified re-scan. Approvals always need a second person."
-        aim="Make sure each fix is reviewed, approved, done and proven, with a deadline set by its priority."
-        audience="Analysts who move work forward; approvers who sign off; auditors who check the trail."
-        does="Shows where every ticket stands and moves it on. Deadlines follow the band: P0 7 days, P1 30, P2 90, P3 180."
       />
 
       <div className="workflow" aria-label="Workflow stages; select one to filter">

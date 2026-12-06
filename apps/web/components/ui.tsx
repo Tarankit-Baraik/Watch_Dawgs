@@ -29,7 +29,6 @@ const PATHS: Record<string, string> = {
   file: "M14 3H6v18h12V7zM14 3v4h4",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   panel: "M4 5h16v14H4zM9.5 5v14",
-  down: "M6 9l6 6 6-6",
   updown: "M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4",
   slash: "M15 4 9 20",
 };
@@ -237,21 +236,10 @@ const NAV: { group: string; items: { href: string; label: string; icon: string }
   },
 ];
 
+/** Always minimized; CSS widens it while hovered or keyboard-focused. */
 export function Sidebar() {
   const path = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => setCollapsed(document.documentElement.dataset.sidebar === "collapsed"), []);
   const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
-  function toggle() {
-    const next = !collapsed;
-    document.documentElement.dataset.sidebar = next ? "collapsed" : "open";
-    try {
-      localStorage.setItem("watch-dawgs-sidebar", next ? "collapsed" : "open");
-    } catch {
-      /* not persisted */
-    }
-    setCollapsed(next);
-  }
   return (
     <aside className="sidebar">
       <div className="brand-row">
@@ -262,16 +250,13 @@ export function Sidebar() {
             <small>Vulnerability triage</small>
           </span>
         </Link>
-        <button type="button" className="icon-btn" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
-          <Icon name="panel" />
-        </button>
       </div>
       <nav aria-label="Main" className="nav">
         {NAV.map((g) => (
           <div key={g.group || "start"} className="nav-group">
             {g.group && <span className="nav-label">{g.group}</span>}
             {g.items.map((i) => (
-              <Link key={i.href} href={i.href} className="nav-link" aria-current={active(i.href) ? "page" : undefined} title={collapsed ? i.label : undefined}>
+              <Link key={i.href} href={i.href} className="nav-link" aria-current={active(i.href) ? "page" : undefined}>
                 <Icon name={i.icon} />
                 <span className="nav-text">{i.label}</span>
               </Link>
@@ -343,26 +328,11 @@ export function ThemeToggle() {
 
 /* ---------------- layout pieces ---------------- */
 
-export function PageIntro(p: { title: string; lede: string; aim: string; audience: string; does: string; flow?: FlowStep[]; children?: React.ReactNode }) {
+export function PageIntro(p: { title: string; lede: string; children?: React.ReactNode }) {
   return (
     <header className="intro">
       <h1>{p.title}</h1>
       <p className="lede">{p.lede}</p>
-      <dl className="intro-meta">
-        <div>
-          <dt>Aim</dt>
-          <dd>{p.aim}</dd>
-        </div>
-        <div>
-          <dt>Who it is for</dt>
-          <dd>{p.audience}</dd>
-        </div>
-        <div>
-          <dt>What happens here</dt>
-          <dd>{p.does}</dd>
-        </div>
-      </dl>
-      {p.flow && <Flow steps={p.flow} label="How data moves on this page" />}
       {p.children}
     </header>
   );
@@ -384,6 +354,21 @@ export function Section({ title, desc, actions, children, id }: { title: React.R
 }
 
 export type FlowStep = { label: string; sub?: string; on?: boolean };
+
+export const WORKFLOW = [
+  { href: "/upload", label: "Upload SBOM", sub: "inventory and context" },
+  { href: "/findings", label: "Findings", sub: "matched and ranked P0–P3" },
+  { href: "/plans", label: "Upgrade plans", sub: "fewest upgrades first" },
+  { href: "/tickets", label: "Tickets", sub: "approve, fix, verify" },
+  { href: "/audit", label: "Audit log", sub: "every step recorded" },
+];
+
+/** The one end-to-end workflow, in the same place on every app page, with the current page's step lit. */
+export function WorkflowBar() {
+  const path = usePathname();
+  if (path === "/" || path === "/about") return null;
+  return <Flow label="Workflow, current page highlighted" steps={WORKFLOW.map((s) => ({ ...s, on: path.startsWith(s.href) }))} />;
+}
 
 /** Connected left-to-right steps; the CSS turns it vertical when its container is narrow. */
 export function Flow({ steps, label }: { steps: FlowStep[]; label?: string }) {
@@ -526,24 +511,6 @@ export function Bars({ rows, max, neutral }: { rows: { label: React.ReactNode; v
           <span className="bar-value">{r.display ?? r.value}</span>
         </div>
       ))}
-    </div>
-  );
-}
-
-/** Fades children in when they scroll into view. */
-export function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [inView, setInView] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && (setInView(true), io.disconnect()), { threshold: 0.12 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  return (
-    <div ref={ref} className={`reveal${inView ? " in" : ""} ${className}`} style={{ transitionDelay: `${delay}ms` }}>
-      {children}
     </div>
   );
 }
