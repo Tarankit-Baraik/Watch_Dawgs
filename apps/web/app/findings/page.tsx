@@ -173,7 +173,7 @@ function Findings() {
       )}
 
       <Section
-        title={page.data ? `${page.data.total.toLocaleString()} ${status === "all" ? "" : status} finding${page.data.total === 1 ? "" : "s"}` : "Findings"}
+        title={page.data ? `${page.data.total.toLocaleString()} ${status === "all" ? "" : `${status} `}finding${page.data.total === 1 ? "" : "s"}` : "Findings"}
         desc="Risk runs from 0 to 100 and its band sets the fix deadline. KEV marks vulnerabilities known to be exploited somewhere in the world."
       >
         <div className="panel flush">

@@ -8,6 +8,7 @@ import { api, when, words, type Asset, type Ticket, type User } from "@/lib/api"
 const MAIN = ["OPEN", "TRIAGED", "PROPOSED", "APPROVED", "IN_PROGRESS", "FIXED", "VERIFIED"];
 const SIDE = ["ACCEPTED_RISK", "FALSE_POSITIVE", "NOT_APPLICABLE"];
 const CLOSED = new Set(["VERIFIED", "FALSE_POSITIVE", "NOT_APPLICABLE"]);
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const APPROVER_STATES = new Set(["APPROVED", "ACCEPTED_RISK"]);
 const REASON_STATES = new Set(["ACCEPTED_RISK", "FALSE_POSITIVE", "NOT_APPLICABLE"]);
 const STATE_HELP: Record<string, string> = {
@@ -240,23 +241,27 @@ function TicketCard({ ticket: t, me, app, onChange }: { ticket: Ticket; me: User
               .map((s) => {
                 const why = blocked(s);
                 return (
-                  <span key={s} className="row" style={{ gap: 4 }}>
-                    <button
-                      type="button"
-                      className={`btn sm${s === forward ? "" : " ghost"}`}
-                      disabled={!!why}
-                      aria-pressed={to === s}
-                      onClick={() => setTo(to === s ? null : s)}
-                      title={why ?? STATE_HELP[s]}
-                      style={to === s ? { boxShadow: "0 0 0 3px var(--accent-soft)" } : undefined}
-                    >
-                      {APPROVER_STATES.has(s) && <Icon name="lock" size={12} />}
-                      {words(s)}
-                    </button>
-                    {why && APPROVER_STATES.has(s) && <span className="lock">{why}</span>}
-                  </span>
+                  <button
+                    key={s}
+                    type="button"
+                    className={`btn sm${s === forward ? "" : " ghost"}`}
+                    disabled={!!why}
+                    aria-pressed={to === s}
+                    onClick={() => setTo(to === s ? null : s)}
+                    title={why ?? STATE_HELP[s]}
+                    style={to === s ? { boxShadow: "0 0 0 3px var(--accent-soft)" } : undefined}
+                  >
+                    {APPROVER_STATES.has(s) && <Icon name="lock" size={12} />}
+                    {words(s)}
+                  </button>
                 );
               })}
+            {/* one reason line, not one per locked button */}
+            {[...new Set(t.next_states.filter((s) => APPROVER_STATES.has(s)).map(blocked).filter(Boolean))].map((why) => (
+              <span key={why} className="lock">
+                {why}
+              </span>
+            ))}
           </div>
           {to && (
             <form className="confirm" onSubmit={apply}>
@@ -271,7 +276,7 @@ function TicketCard({ ticket: t, me, app, onChange }: { ticket: Ticket; me: User
               {to === "ACCEPTED_RISK" && (
                 <label className="field">
                   <span>Accept until (max 365 days)</span>
-                  <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} required />
+                  <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} min={day(1)} max={day(364)} required />
                 </label>
               )}
               <button className="btn" disabled={busy}>

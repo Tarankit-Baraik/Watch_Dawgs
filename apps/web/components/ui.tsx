@@ -114,7 +114,7 @@ const ROLE_TEXT: Record<string, string> = {
   admin: "Admin · all actions",
 };
 
-export function Avatar({ user }: { user?: User | null }) {
+function Avatar({ user }: { user?: User | null }) {
   if (!user) {
     return (
       <span className="avatar">

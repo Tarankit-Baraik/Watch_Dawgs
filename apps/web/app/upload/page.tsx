@@ -62,7 +62,7 @@ export default function UploadPage() {
   const expFactor = EXPOSURE.find((x) => x.value === (exposure || known?.exposure || "internet"))?.factor ?? 1.0;
   const c = effCrit * expFactor;
   const ceiling = Math.round(100 * c);
-  const reachable = BANDS.filter((b) => b === "P3" || ceiling >= Number(BAND_INFO[b].range.split("–")[0]));
+  const reachable = BANDS.filter((b) => b === "P3" || ceiling >= Number(BAND_INFO[b].range.split("–")[0]) || (b === "P0" && expFactor === 1));
   const critBand = CRITICALITY.find((r) => crit >= r.from && crit <= r.to + 0.001);
 
   return (

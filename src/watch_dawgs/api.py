@@ -376,18 +376,6 @@ def list_findings(
     return FindingPage(total=total, items=[FindingBrief.model_validate(f) for f in rows])
 
 
-@router.get("/api/v1/assets/{asset_id}/findings")
-def asset_findings(
-    session: SessionDep,
-    asset_id: int,
-    status: Literal["open", "resolved", "all"] = "open",
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
-) -> FindingPage:
-    _get(session, Asset, asset_id, "asset")
-    return list_findings(session, asset_id=asset_id, status=status, limit=limit, offset=offset)
-
-
 @router.get("/api/v1/findings/{finding_id}")
 def get_finding(session: SessionDep, finding_id: int) -> FindingDetail:
     return FindingDetail.model_validate(_get(session, Finding, finding_id, "finding"))

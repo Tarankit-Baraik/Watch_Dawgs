@@ -196,7 +196,6 @@ code { background: var(--panel-3); padding: 1px 6px; border-radius: 5px; }
 .section p, .section li { color: var(--text-2); max-width: 88ch; }
 .panel { padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
 .panel.flush { padding: 0; overflow-x: auto; }
-.panel-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 
 /* ---------- stats ---------- */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 20px 0; margin-top: 34px; }
