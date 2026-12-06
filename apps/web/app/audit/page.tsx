@@ -63,11 +63,6 @@ function Audit() {
       <PageIntro
         title="Audit log"
         lede="A permanent, append-only record of every scan, ticket change and explanation. Entries cannot be edited or deleted."
-        flow={[
-          { label: "Action in the app", sub: "scan, ticket, explanation" },
-          { label: "Database write", sub: "same transaction" },
-          { label: "Audit entry", sub: "append-only", on: true },
-        ]}
       />
 
       <div className="toolbar">

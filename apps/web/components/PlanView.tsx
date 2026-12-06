@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
-import { ErrorBox, Icon, Loading, PageIntro, Section, Stat, useActor, useLoad, workflowAt } from "@/components/ui";
+import { ErrorBox, Icon, Loading, PageIntro, Section, Stat, useActor, useLoad } from "@/components/ui";
 import { api, when, type Asset, type Plan, type PlanList, type Ticket } from "@/lib/api";
 
 const STATUS: Record<string, { label: string; cls: string; text: string }> = {
@@ -27,7 +27,6 @@ export function PlanView({ assetId }: { assetId: string | null }) {
       <PageIntro
         title="Upgrade plans"
         lede="The smallest set of package upgrades that removes the most risk, worked out for each application from its latest scan."
-        flow={workflowAt("Upgrade plans")}
       />
 
       <div className="toolbar">

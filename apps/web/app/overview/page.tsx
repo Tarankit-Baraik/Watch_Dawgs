@@ -30,15 +30,6 @@ export default function Overview() {
       <PageIntro
         title="Overview"
         lede="The combined picture across every application you have uploaded: how much open risk there is, where it sits, and what is being fixed."
-        aim="Show the security posture of all applications in one place."
-        audience="Security leads and analysts starting their day; managers who need a status summary."
-        does="Adds up open findings from each application's latest scan, lists the most urgent ones, and shows ticket and data-feed status."
-        flow={[
-          { label: "Latest scans", sub: "one per application" },
-          { label: "Open findings", sub: "combined inventory", on: true },
-          { label: "Priorities", sub: "P0 to P3" },
-          { label: "Tickets", sub: "fixes in progress" },
-        ]}
       />
 
       <div style={{ marginTop: 24 }}>
@@ -66,7 +57,20 @@ export default function Overview() {
             <Stat label="Verified fixes" dot="accent" value={tickets.data ? tickets.data.filter((t) => t.state === "VERIFIED").length : "–"} hint="confirmed by a re-scan" />
           </div>
 
-          <Section title="Risk distribution" desc="Open findings by priority band. The band comes from the risk score and sets the fix deadline.">
+          <nav className="jump" aria-label="Jump to section">
+            {[
+              ["#risk", "Risk distribution"],
+              ["#urgent", "Most urgent now"],
+              ["#applications", "Applications"],
+              ["#scans", "Recent scans"],
+            ].map(([href, label]) => (
+              <a key={href} href={href} className="btn sm ghost">
+                {label}
+              </a>
+            ))}
+          </nav>
+
+          <Section id="risk" title="Risk distribution" desc="Open findings by priority band. The band comes from the risk score and sets the fix deadline.">
             <div className="panel stack">
               <BandLegend counts={totals} />
               <BandBar counts={totals} />
@@ -74,7 +78,7 @@ export default function Overview() {
             </div>
           </Section>
 
-          <Section title="Most urgent now" desc="The highest-priority open findings across all applications." actions={<Link href="/findings" className="small">All findings →</Link>}>
+          <Section id="urgent" title="Most urgent now" desc="The highest-priority open findings across all applications." actions={<Link href="/findings" className="small">All findings →</Link>}>
             <ErrorBox error={top.error} />
             {!top.data && !top.error && <Loading />}
             {top.data && (
@@ -127,7 +131,7 @@ export default function Overview() {
             </div>
           </Section>
 
-          <Section title="Applications" desc="Each uploaded application with its context. Exposure and criticality scale every score in that application.">
+          <Section id="applications" title="Applications" desc="Each uploaded application with its context. Exposure and criticality scale every score in that application.">
             <div className="panel flush">
               <table>
                 <thead>
@@ -166,7 +170,7 @@ export default function Overview() {
           </Section>
 
           <div className="fit-col">
-            <Section title="Recent scans" desc="The latest SBOM uploads and what changed in each." actions={<Link href="/audit" className="small">Audit log →</Link>}>
+            <Section id="scans" title="Recent scans" desc="The latest SBOM uploads and what changed in each." actions={<Link href="/audit" className="small">Audit log →</Link>}>
               <ErrorBox error={scans.error} />
               {scans.data && (
                 <div className="panel flush">

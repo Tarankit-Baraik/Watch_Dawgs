@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BandBadge, ErrorBox, Icon, PageIntro, useActor, useLoad, workflowAt } from "@/components/ui";
+import { BandBadge, ErrorBox, Icon, PageIntro, useActor, useLoad } from "@/components/ui";
 import { BAND_INFO, BANDS, api, type Asset, type Band, type ScanResult } from "@/lib/api";
 
 const EXPOSURE = [
@@ -72,7 +72,6 @@ export default function UploadPage() {
       <PageIntro
         title="Upload SBOM"
         lede="Add or refresh one application's software inventory. It is scanned at once and that application's findings are updated."
-        flow={workflowAt("Upload SBOM")}
       />
 
       <form onSubmit={submit} className="upload">
@@ -108,6 +107,14 @@ export default function UploadPage() {
               <datalist id="known-teams">{teams.map((t) => <option key={t} value={t} />)}</datalist>
             </label>
           </div>
+          <div className="row">
+            <button className="btn lg" disabled={busy || !!blocked}>
+              <Icon name="upload" size={16} /> {busy ? "Scanning… (about 10–40 s)" : "Upload and scan"}
+            </button>
+            {blocked && <span className="muted small">{blocked}</span>}
+          </div>
+          <ErrorBox error={error} />
+          {result && <ResultCard r={result} />}
         </div>
 
         <div className="stack">
@@ -169,7 +176,7 @@ export default function UploadPage() {
                 <small>context C</small>
               </span>
             </div>
-            <div className="row small" style={{ gap: 10 }}>
+            <div className="spread small">
               <span>
                 Highest possible risk <b>{ceiling}</b>/100 · reachable
               </span>
@@ -179,14 +186,6 @@ export default function UploadPage() {
             </div>
           </div>
 
-          <div className="row">
-            <button className="btn lg" disabled={busy || !!blocked}>
-              <Icon name="upload" size={16} /> {busy ? "Scanning… (about 10–40 s)" : "Upload and scan"}
-            </button>
-            {blocked && <span className="muted small">{blocked}</span>}
-          </div>
-          <ErrorBox error={error} />
-          {result && <ResultCard r={result} />}
         </div>
       </form>
     </>
