@@ -617,8 +617,8 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 - [x] OSV per-ecosystem dumps, KEV JSON, EPSS daily CSV, NVD per-CVE cache with rate limiting.
 - [x] Content-addressed snapshots, JSONL manifest, unchanged-hash no-op.
 - [x] Quarantine for malformed OSV records.
-- [ ] Data-contract tests for each feed on small recorded fixtures.
-- [ ] `docs/data_dictionary.md` with sources, fields, licences and attribution.
+- [x] Data-contract tests for each feed on small recorded fixtures (`tests/fixtures/feeds`, `tests/test_feeds.py`).
+- [x] `docs/data_dictionary.md` with sources, fields, licences and attribution.
 - **Exit:** a second run of every ingest is a no-op; hashes and counts are recorded.
 
 ### Stage 3 — SBOM ingest, matcher and scan CLI

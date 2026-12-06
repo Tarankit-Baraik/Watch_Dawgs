@@ -5,8 +5,9 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Data sources
 ------------
-Watch_Dawgs downloads public vulnerability data at run time. None of this data
-is stored in this repository. Each source keeps its own terms:
+Watch_Dawgs downloads public vulnerability data at run time. Only a few
+records are stored in this repository, as test fixtures in tests/fixtures/feeds
+(see docs/data_dictionary.md). Each source keeps its own terms:
 
 - OSV (https://osv.dev): advisory records, under the licence of each source
   database (see https://google.github.io/osv.dev/data/).

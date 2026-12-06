@@ -65,7 +65,7 @@
 
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
-html { --sb: 72px; --pad: clamp(20px, 3.6vw, 56px); --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace; scroll-behavior: smooth; scroll-padding-top: 60px; scrollbar-color: var(--thumb) var(--bg); }
+html { --sb: 248px; --pad: clamp(20px, 3.6vw, 56px); --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace; scroll-behavior: smooth; scroll-padding-top: 60px; scrollbar-color: var(--thumb) var(--bg); }
 body * { scrollbar-color: var(--thumb) transparent; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -159,7 +159,9 @@ code { background: var(--panel-3); padding: 1px 6px; border-radius: 5px; }
 .menu .avatar { width: 26px; height: 26px; }
 .menu-sep { height: 1px; margin: 6px 4px; background: var(--line); }
 
-@media (min-width: 861px) {
+/* Pointer devices get a 72px rail that widens on hover; touch screens keep the full sidebar, since they cannot hover. */
+@media (min-width: 861px) and (hover: hover) {
+  html { --sb: 72px; }
   .sidebar { width: var(--sb); overflow: hidden; transition: width 0.18s ease, box-shadow 0.18s ease; }
   .sidebar:is(:hover, :has(:focus-visible), :has(.menu)) { width: 248px; box-shadow: var(--shadow); }
   .sidebar :is(.brand-text, .nav-label, .nav-text, .profile-text, .profile > .kicker, .profile-btn > svg) { transition: opacity 0.18s ease; }

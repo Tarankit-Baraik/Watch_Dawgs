@@ -19,7 +19,7 @@ from watch_dawgs import feeds
 from watch_dawgs.api import create_app
 from watch_dawgs.db import User
 from watch_dawgs.sbom import MAX_BYTES
-from watch_dawgs.workflow import WorkflowError, create_ticket, reopen_expired
+from watch_dawgs.workflow import WorkflowError, create_ticket, reopen_expired, scan_upload
 
 LOG4J = "org.apache.logging.log4j:log4j-core"
 
@@ -253,6 +253,34 @@ def test_concurrent_tickets_cannot_share_a_finding(api, users, db_url):
     other.join(10)
     engine.dispose()
     assert outcome == {"code": "already_ticketed"}
+
+
+def test_concurrent_uploads_of_one_app_take_turns(api, users, db_url):
+    """Two uploads of a new application at once: the second waits for the first, then reconciles against it."""
+    app = f"race-up-{uuid.uuid4().hex[:6]}"
+    engine = create_engine(db_url)
+    me = select(User).where(User.username == users["analyst"])
+    outcome = {}
+
+    def second_upload():
+        with Session(engine) as s:
+            try:
+                outcome["result"] = scan_upload(s, s.scalar(me), sbom("2.15.0"), "bom.json", app=app)
+                s.commit()
+            except Exception as e:  # without the lock: a unique-name violation on the new application
+                outcome["error"] = repr(e)
+
+    with Session(engine) as first:
+        scan_upload(first, first.scalar(me), sbom("2.14.1"), "bom.json", app=app)  # holds the application's lock
+        other = threading.Thread(target=second_upload)
+        other.start()
+        time.sleep(0.5)
+        assert other.is_alive(), "the second upload should wait for the first one"
+        first.commit()
+    other.join(30)
+    engine.dispose()
+    assert "error" not in outcome
+    assert outcome["result"]["new"] == 0 and outcome["result"]["resolved"] >= 1  # saw the first upload's findings
 
 
 def test_input_validation_and_error_shape(api, users):

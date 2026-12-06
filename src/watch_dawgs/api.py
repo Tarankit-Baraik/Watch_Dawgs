@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 from starlette.exceptions import HTTPException
 
 from . import __version__, feeds
@@ -473,7 +473,12 @@ def list_tickets(
     now = _now()
     if reopen_expired(session, now):
         session.commit()
-    q = select(Ticket).order_by(Ticket.due_at, Ticket.id)
+    # Batch-load findings and authors for all tickets at once, instead of two lazy queries per ticket.
+    q = (
+        select(Ticket)
+        .options(selectinload(Ticket.findings), selectinload(Ticket.author))
+        .order_by(Ticket.due_at, Ticket.id)
+    )
     if state:
         q = q.where(Ticket.state == state)
     if asset_id is not None:
