@@ -1,10 +1,14 @@
 import gzip
 import json
+import shutil
 import zipfile
+from datetime import date
+from pathlib import Path
 
 import pytest
 
 from watch_dawgs import feeds
+from watch_dawgs.osv import OsvIndex, match
 
 
 @pytest.fixture(autouse=True)
@@ -97,3 +101,46 @@ def test_non_https_feed_url_refused(monkeypatch):
     monkeypatch.setitem(feeds.URLS, "kev", "http://example.invalid/kev.json")
     with pytest.raises(feeds.FeedError, match="non-https"):
         feeds.ingest_kev()
+
+
+# --- data contracts: small real samples recorded from each feed (tests/fixtures/feeds) ---
+
+FIXTURES = Path(__file__).parent / "fixtures" / "feeds"
+
+
+def test_kev_contract(monkeypatch):
+    monkeypatch.setitem(feeds.URLS, "kev", (FIXTURES / "kev.json").as_uri())
+    assert feeds.ingest_kev()["records"] == 2
+    entry = feeds.load_kev()["CVE-2021-44228"]
+    date.fromisoformat(entry["dateAdded"])  # scan.py and ml.py read this as an ISO date
+    assert entry["knownRansomwareCampaignUse"] in {"Known", "Unknown"}  # scan.py's ransomware flag
+
+
+def test_epss_contract(monkeypatch):
+    monkeypatch.setitem(feeds.URLS, "epss", (FIXTURES / "epss.csv.gz").as_uri())
+    run = feeds.ingest_epss()
+    assert run["records"] == 2 and run["score_date"] and run["model_version"]
+    scores, _ = feeds.load_epss()
+    assert 0 <= scores["CVE-2022-22965"] <= 1
+    with gzip.open(FIXTURES / "epss.csv.gz", "rt") as f:
+        f.readline()
+        assert f.readline().strip().split(",") == ["cve", "epss", "percentile"]  # ml.py indexes these columns
+
+
+def test_osv_contract(monkeypatch):
+    monkeypatch.setitem(feeds.URLS, "osv", (FIXTURES / "osv.zip").as_uri())
+    assert feeds.ingest_osv("PyPI")["records"] == 3
+    index = OsvIndex.from_zips([FIXTURES / "osv.zip"])
+    assert not index.quarantined
+    groups, unevaluated = match(index, "Maven", "org.apache.logging.log4j:log4j-core", "2.14.1")
+    assert unevaluated == 0 and [g.fixed for g in groups] == ["2.15.0"] and "CVE-2021-44228" in groups[0].cves
+    groups, _ = match(index, "PyPI", "PyYAML", "5.3")
+    assert len(groups) == 1 and groups[0].fixed == "5.3.1"  # GHSA and PYSEC aliases merge into one finding
+    assert set(groups[0].ids) >= {"GHSA-6757-jp84-gxfx", "PYSEC-2020-96", "CVE-2020-1747"}
+
+
+def test_nvd_contract(data):
+    cache = data / "data" / "raw" / "nvd"
+    cache.mkdir(parents=True)
+    shutil.copy(FIXTURES / "nvd-CVE-2022-22965.json", cache / "CVE-2022-22965.json")
+    assert feeds.nvd_score("CVE-2022-22965") == 9.8

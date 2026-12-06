@@ -28,7 +28,6 @@ const PATHS: Record<string, string> = {
   lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
   file: "M14 3H6v18h12V7zM14 3v4h4",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
-  panel: "M4 5h16v14H4zM9.5 5v14",
   updown: "M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4",
   slash: "M15 4 9 20",
 };
@@ -376,7 +375,7 @@ export function Flow({ steps, label }: { steps: FlowStep[]; label?: string }) {
     <div className="flow-wrap">
       <ol className="flow" aria-label={label}>
         {steps.map((s) => (
-          <li key={s.label} className={s.on ? "on" : undefined}>
+          <li key={s.label} className={s.on ? "on" : undefined} aria-current={s.on ? "step" : undefined}>
             <i className="flow-dot" aria-hidden="true" />
             <b>{s.label}</b>
             {s.sub && <span>{s.sub}</span>}

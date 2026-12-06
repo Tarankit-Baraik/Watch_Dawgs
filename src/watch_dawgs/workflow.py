@@ -7,7 +7,7 @@ import dataclasses
 import hashlib
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .db import Asset, AuditLog, Finding, Scan, Ticket, TicketEvent, User, ticket_findings
@@ -56,6 +56,8 @@ def scan_upload(
     if len(apps) > 1:
         raise WorkflowError(422, "multiple_assets", f"one asset per upload; found {sorted(apps)}")
     name = app or (apps.pop() if apps else filename.split(".", 1)[0])
+    # One upload per application at a time, until commit: a second one waits, then reconciles against the first.
+    session.execute(select(func.pg_advisory_xact_lock(func.hashtext(name))))
     asset = session.scalar(select(Asset).where(Asset.name == name))
     if asset is None:
         asset = Asset(name=name)
