@@ -1,31 +1,28 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ActorPicker } from "@/components/ui";
+import { Sidebar, ThemeToggle, TopBar } from "@/components/ui";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Watch_Dawgs",
-  description: "Deterministic vulnerability triage and remediation planning",
+  title: "Watch_Dawgs · Vulnerability triage",
+  description: "Explainable vulnerability triage, upgrade planning and remediation tracking for software bills of materials",
 };
+
+// Set theme and sidebar width before first paint so a saved choice never flashes.
+const BOOT = `try{var d=document.documentElement,t=localStorage.getItem("watch-dawgs-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");d.dataset.theme=t;if(localStorage.getItem("watch-dawgs-sidebar")==="collapsed")d.dataset.sidebar="collapsed"}catch(e){document.documentElement.dataset.theme="dark"}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BOOT }} />
+      </head>
       <body>
-        <header>
-          <Link href="/" className="brand">
-            Watch_Dawgs
-          </Link>
-          <nav aria-label="Main">
-            <Link href="/">Overview</Link>
-            <Link href="/findings">Findings</Link>
-            <Link href="/tickets">Tickets</Link>
-            <Link href="/audit">Audit log</Link>
-            <Link href="/about">Data &amp; methodology</Link>
-          </nav>
-          <ActorPicker />
-        </header>
-        <main>{children}</main>
+        <Sidebar />
+        <main className="main">
+          <TopBar />
+          <div className="page">{children}</div>
+        </main>
+        <ThemeToggle />
       </body>
     </html>
   );

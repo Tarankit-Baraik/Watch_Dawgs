@@ -126,6 +126,9 @@ def test_upload_to_verified_ticket(api, users, db_url):
 
     page = api.get("/api/v1/findings", params={"asset_id": asset_id, "priority": "P0"}).json()
     assert [f["vuln_group"] for f in page["items"]] == ["CVE-2021-44228"]
+    hits = api.get("/api/v1/findings", params={"asset_id": asset_id, "search": "LOG4J-CORE", "sort": "risk_asc"}).json()
+    assert hits["total"] == 2 and hits["items"][0]["risk"] <= hits["items"][1]["risk"]
+    assert api.get("/api/v1/findings", params={"asset_id": asset_id, "search": "no-such-pkg"}).json()["total"] == 0
     # fixtures carry no CVSS: 45046 uses the default 5.0 -> 0.35*0.5 + 0.65*sqrt(0.9) = 79.16 (P1)
     all_open = api.get("/api/v1/findings", params={"asset_id": asset_id}).json()
     assert [(f["vuln_group"], f["band"], f["risk"]) for f in all_open["items"]] == [
@@ -175,6 +178,13 @@ def test_upload_to_verified_ticket(api, users, db_url):
 
     audit = api.get("/api/v1/audit", params={"entity": "ticket", "entity_id": tid}).json()
     assert len(audit) == 7 and {a["actor"] for a in audit} == {analyst, approver}
+    mine = api.get(
+        "/api/v1/audit", params={"entity": "ticket", "entity_id": tid, "actor": approver, "order": "asc"}
+    ).json()
+    assert [a["detail"]["to"] for a in mine] == ["APPROVED"]
+    created = api.get("/api/v1/audit", params={"entity_id": tid, "action": "ticket.created"}).json()
+    assert {a["action"] for a in created} == {"ticket.created"}
+    assert {u["username"]: u["role"] for u in api.get("/api/v1/users").json()}[approver] == "approver"
 
     engine = create_engine(db_url)
     with pytest.raises(DBAPIError, match="append-only"), engine.begin() as conn:
