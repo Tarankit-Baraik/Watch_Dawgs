@@ -125,10 +125,25 @@ function Avatar({ user }: { user?: User | null }) {
   return <img className="avatar" src={AVATARS[user.role] ?? AVATARS.analyst} alt={`${user.username} (${user.role})`} />;
 }
 
+let usersOnce: Promise<User[]> | null = null;
+
+/** Seeded users, fetched once per page load and shared by every caller (the list does not change at runtime). */
+export function useUsers() {
+  const [data, setData] = useState<User[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    (usersOnce ??= api<User[]>("/api/v1/users")).then(setData, (e) => {
+      usersOnce = null; // let the next mount retry
+      setError(e);
+    });
+  }, []);
+  return { data, error };
+}
+
 /** The selected profile, resolved against the seeded users. */
 function useMe() {
   const actor = useActor();
-  const users = useLoad<User[]>("/api/v1/users");
+  const users = useUsers();
   return { actor, users, me: users.data?.find((u) => u.username === actor) ?? null };
 }
 

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { ErrorBox, Loading, PageIntro, Section, useLoad } from "@/components/ui";
-import { when, words, type AuditEntry, type User } from "@/lib/api";
+import { ErrorBox, Loading, PageIntro, Section, useLoad, useUsers } from "@/components/ui";
+import { when, words, type AuditEntry } from "@/lib/api";
 
 const ACTIONS: Record<string, string> = {
   "scan.created": "SBOM scanned",
@@ -41,7 +41,7 @@ function summary(a: AuditEntry): string {
 // The append-only audit trail: every scan, ticket change and explanation.
 function Audit() {
   const params = useSearchParams();
-  const users = useLoad<User[]>("/api/v1/users");
+  const users = useUsers();
   const [entity, setEntity] = useState(params.get("entity") ?? "");
   const [entityId, setEntityId] = useState(params.get("entity_id") ?? "");
   const [actor, setActor] = useState("");

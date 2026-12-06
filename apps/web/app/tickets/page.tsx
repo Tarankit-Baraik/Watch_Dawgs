@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BandBadge, ErrorBox, Icon, Loading, PageIntro, useActor, useLoad } from "@/components/ui";
+import { BandBadge, ErrorBox, Icon, Loading, PageIntro, useActor, useLoad, useUsers } from "@/components/ui";
 import { api, when, words, type Asset, type Ticket, type User } from "@/lib/api";
 
 const MAIN = ["OPEN", "TRIAGED", "PROPOSED", "APPROVED", "IN_PROGRESS", "FIXED", "VERIFIED"];
@@ -26,7 +26,7 @@ const STATE_HELP: Record<string, string> = {
 
 export default function TicketsPage() {
   const actor = useActor();
-  const users = useLoad<User[]>("/api/v1/users");
+  const users = useUsers();
   const assets = useLoad<Asset[]>("/api/v1/assets");
   const tickets = useLoad<Ticket[]>("/api/v1/tickets");
   const [state, setState] = useState("");

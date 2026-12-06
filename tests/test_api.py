@@ -2,13 +2,15 @@
 
 import gzip
 import json
+import threading
+import time
 import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, text
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -17,7 +19,7 @@ from watch_dawgs import feeds
 from watch_dawgs.api import create_app
 from watch_dawgs.db import User
 from watch_dawgs.sbom import MAX_BYTES
-from watch_dawgs.workflow import reopen_expired
+from watch_dawgs.workflow import WorkflowError, create_ticket, reopen_expired
 
 LOG4J = "org.apache.logging.log4j:log4j-core"
 
@@ -223,6 +225,34 @@ def test_accepted_risk_needs_second_person_and_expires(api, users, db_url):
         "at": None,
         "reason": "accepted risk expired",
     }
+
+
+def test_concurrent_tickets_cannot_share_a_finding(api, users, db_url):
+    """Two people ticket the same finding at once: the second waits for the first, then is refused."""
+    scan = upload(api, users["analyst"], "2.14.1", f"race-{uuid.uuid4().hex[:6]}").json()
+    fid = api.get("/api/v1/findings", params={"asset_id": scan["asset_id"]}).json()["items"][0]["id"]
+    engine = create_engine(db_url)
+    me = select(User).where(User.username == users["analyst"])
+    now, outcome = datetime.now(UTC), {}
+
+    def second_request():
+        with Session(engine) as s:
+            try:
+                create_ticket(s, s.scalar(me), [fid], None, now)
+                outcome["code"] = "created"
+            except WorkflowError as e:
+                outcome["code"] = e.code
+
+    with Session(engine) as first:
+        create_ticket(first, first.scalar(me), [fid], None, now)  # holds the finding's row lock until commit
+        other = threading.Thread(target=second_request)
+        other.start()
+        time.sleep(0.5)
+        assert other.is_alive(), "the second request should wait for the first one's lock"
+        first.commit()
+    other.join(10)
+    engine.dispose()
+    assert outcome == {"code": "already_ticketed"}
 
 
 def test_input_validation_and_error_shape(api, users):
