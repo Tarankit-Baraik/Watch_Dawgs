@@ -63,9 +63,6 @@ function Audit() {
       <PageIntro
         title="Audit log"
         lede="A permanent, append-only record of every scan, ticket change and explanation. Entries cannot be edited or deleted."
-        aim="Prove who did what, when, and why, for reviews, incidents and compliance checks."
-        audience="Auditors, security leads, and anyone tracing a decision back to its source."
-        does="Lists recorded events. Filter by person, action or record, sort by time, and expand any entry to see its full stored detail."
         flow={[
           { label: "Action in the app", sub: "scan, ticket, explanation" },
           { label: "Database write", sub: "same transaction" },

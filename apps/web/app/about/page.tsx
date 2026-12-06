@@ -37,9 +37,6 @@ export default function About() {
       <PageIntro
         title="Data & methodology"
         lede="How Watch_Dawgs reaches every number it shows: the data it uses, the rules it applies, how well they were measured, and where they stop."
-        aim="Make every ranking explainable and every claim checkable."
-        audience="Anyone who needs to trust, audit or challenge a result: analysts, approvers, auditors, engineers."
-        does="Documents the data sources, matching, scoring, planning, workflow and AI checks, with their measured accuracy and known limits."
       />
 
       <Section id="why" title="Why Watch_Dawgs exists" desc="Too many alerts, too little context.">
@@ -115,6 +112,50 @@ export default function About() {
             <code>retrieval.py</code>, <code>investigate.py</code> and <code>llm.py</code> build the evidence pack, check AI answers and call Gemini.
           </li>
         </ul>
+      </Section>
+
+      <Section id="pages" title="Where each page fits" desc="Four pages carry work from an uploaded inventory to a proven fix.">
+        <div className="grid-2">
+          <div>
+            <h3>
+              <Link href="/upload">Upload SBOM</Link>
+            </h3>
+            <p>
+              Applications enter Watch_Dawgs here. Whoever owns a build supplies its dependency list, either CycloneDX 1.4+ JSON with a package URL per component or a
+              CSV with the header <code>app, owner_team, package, version, ecosystem, scope</code>, plus two facts only they know: how exposed the service is and how
+              much a breach would hurt. Those two facts are why the same package can rank P0 in one application and P3 in another. Uploading an application again
+              reconciles its findings instead of duplicating them.
+            </p>
+          </div>
+          <div>
+            <h3>
+              <Link href="/plans">Upgrade plans</Link>
+            </h3>
+            <p>
+              Fixing findings one at a time wastes effort when a single upgrade clears ten of them. For engineers planning a release, this page proposes one target
+              version per affected package, re-checks it against every known advisory, and sorts the upgrades by the risk they remove.
+            </p>
+          </div>
+          <div>
+            <h3>
+              <Link href="/tickets">Tickets</Link>
+            </h3>
+            <p>
+              Every fix takes the same reviewed path, from open to verified. Analysts move work along; approvers sign off on fixes and on accepted risk, never on
+              tickets they raised themselves. The band sets the deadline (P0 within 7 days, P1 30, P2 90, P3 180), and a ticket counts as verified only when a fresh
+              scan no longer shows its findings.
+            </p>
+          </div>
+          <div>
+            <h3>
+              <Link href="/audit">Audit log</Link>
+            </h3>
+            <p>
+              When someone later asks who accepted a risk or why a score changed, the answer is here. Each scan, ticket move and AI explanation is written in the same
+              database transaction as the change itself, and no entry can be edited or deleted. Auditors and security leads filter it by person, action or record.
+            </p>
+          </div>
+        </div>
       </Section>
 
       <Section id="finding" title="What a finding means" desc="A finding says a vulnerable version is present. It does not say the vulnerability can be exploited in your application.">

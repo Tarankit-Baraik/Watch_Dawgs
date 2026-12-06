@@ -45,28 +45,12 @@ export default function Home() {
             Get started <Icon name="arrow" size={16} />
           </Link>
         </div>
-        <a href="#capabilities" className="scroll-cue" aria-label="Scroll to capabilities">
+        <a href="#workflow" className="scroll-cue" aria-label="Scroll to the workflow">
           <Icon name="down" size={20} />
         </a>
       </section>
 
-      <div className="home-2" id="capabilities">
-        <Reveal>
-          <div className="home-head">
-            <span className="kicker">Capabilities</span>
-            <h2>From inventory to verified fix</h2>
-          </div>
-          <ul className="checklist">
-            {FEATURES.map(([t, d]) => (
-              <li key={t}>
-                <Icon name="check" size={18} />
-                <b>{t}</b>
-                {d}
-              </li>
-            ))}
-          </ul>
-        </Reveal>
-
+      <div className="home-2" id="workflow">
         <Reveal>
           <div className="home-head">
             <span className="kicker">Workflow</span>
@@ -87,6 +71,22 @@ export default function Home() {
         </Reveal>
 
         <Reveal>
+          <div className="home-head">
+            <span className="kicker">Capabilities</span>
+            <h2>From inventory to verified fix</h2>
+          </div>
+          <ul className="checklist">
+            {FEATURES.map(([t, d]) => (
+              <li key={t}>
+                <Icon name="check" size={18} />
+                <b>{t}</b>
+                {d}
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+
+        <Reveal>
           <div className="proof">
             {PROOF.map(([v, t]) => (
               <div key={t}>
@@ -95,6 +95,9 @@ export default function Home() {
               </div>
             ))}
           </div>
+          <Link href="/about" className="proof-link">
+            How these were measured: Data & methodology <Icon name="arrow" size={14} />
+          </Link>
         </Reveal>
       </div>
     </>

@@ -240,17 +240,27 @@ const NAV: { group: string; items: { href: string; label: string; icon: string }
 export function Sidebar() {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const prev = useRef(path);
+  const show = (c: boolean) => {
+    document.documentElement.dataset.sidebar = c ? "collapsed" : "open";
+    setCollapsed(c);
+  };
   useEffect(() => setCollapsed(document.documentElement.dataset.sidebar === "collapsed"), []);
+  // Home is a full-width landing page: minimized there, opened again on the way into the app. Neither is saved.
+  useEffect(() => {
+    if (path === "/") show(true);
+    else if (prev.current === "/") show(false);
+    prev.current = path;
+  }, [path]);
   const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
   function toggle() {
     const next = !collapsed;
-    document.documentElement.dataset.sidebar = next ? "collapsed" : "open";
     try {
       localStorage.setItem("watch-dawgs-sidebar", next ? "collapsed" : "open");
     } catch {
       /* not persisted */
     }
-    setCollapsed(next);
+    show(next);
   }
   return (
     <aside className="sidebar">
@@ -343,26 +353,28 @@ export function ThemeToggle() {
 
 /* ---------------- layout pieces ---------------- */
 
-export function PageIntro(p: { title: string; lede: string; aim: string; audience: string; does: string; flow?: FlowStep[]; children?: React.ReactNode }) {
+export function PageIntro(p: { title: string; lede: string; aim?: string; audience?: string; does?: string; flow?: FlowStep[]; children?: React.ReactNode }) {
   return (
     <header className="intro">
       <h1>{p.title}</h1>
       <p className="lede">{p.lede}</p>
-      <dl className="intro-meta">
-        <div>
-          <dt>Aim</dt>
-          <dd>{p.aim}</dd>
-        </div>
-        <div>
-          <dt>Who it is for</dt>
-          <dd>{p.audience}</dd>
-        </div>
-        <div>
-          <dt>What happens here</dt>
-          <dd>{p.does}</dd>
-        </div>
-      </dl>
-      {p.flow && <Flow steps={p.flow} label="How data moves on this page" />}
+      {p.aim && (
+        <dl className="intro-meta">
+          <div>
+            <dt>Aim</dt>
+            <dd>{p.aim}</dd>
+          </div>
+          <div>
+            <dt>Who it is for</dt>
+            <dd>{p.audience}</dd>
+          </div>
+          <div>
+            <dt>What happens here</dt>
+            <dd>{p.does}</dd>
+          </div>
+        </dl>
+      )}
+      {p.flow && <Flow steps={p.flow} label="Flow, current step highlighted" />}
       {p.children}
     </header>
   );
@@ -384,6 +396,18 @@ export function Section({ title, desc, actions, children, id }: { title: React.R
 }
 
 export type FlowStep = { label: string; sub?: string; on?: boolean };
+
+const WORKFLOW: FlowStep[] = [
+  { label: "Upload SBOM", sub: "inventory and context" },
+  { label: "Match and score", sub: "OSV ranges, policy v1" },
+  { label: "Findings", sub: "ranked P0–P3" },
+  { label: "Upgrade plans", sub: "fewest upgrades first" },
+  { label: "Tickets", sub: "approve and fix" },
+  { label: "Re-scan", sub: "proves the fix" },
+];
+
+/** The one end-to-end workflow, shown on every step's page with that page's step lit. */
+export const workflowAt = (label: string) => WORKFLOW.map((s) => ({ ...s, on: s.label === label }));
 
 /** Connected left-to-right steps; the CSS turns it vertical when its container is narrow. */
 export function Flow({ steps, label }: { steps: FlowStep[]; label?: string }) {

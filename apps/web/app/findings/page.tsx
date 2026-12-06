@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useEffect, useState } from "react";
-import { BandBadge, ErrorBox, Icon, Loading, PageIntro, PresenceNote, RiskScore, Section, useActor, useLoad } from "@/components/ui";
+import { BandBadge, ErrorBox, Icon, Loading, PageIntro, PresenceNote, RiskScore, Section, useActor, useLoad, workflowAt } from "@/components/ui";
 import { BAND_INFO, BANDS, api, type Asset, type FindingBrief, type Ticket } from "@/lib/api";
 
 const PAGE = 50;
@@ -91,13 +91,7 @@ function Findings() {
         aim="Decide what to fix first, with the reason for every ranking one click away."
         audience="Analysts triaging work; engineers checking what affects their service."
         does="Lists matched vulnerabilities with their risk score. Select open findings to group them into one remediation ticket."
-        flow={[
-          { label: "SBOM components" },
-          { label: "OSV match", sub: "version in affected range" },
-          { label: "Risk score", sub: "0–100, banded P0–P3", on: true },
-          { label: "Investigation", sub: "open a row" },
-          { label: "Ticket" },
-        ]}
+        flow={workflowAt("Findings")}
       />
 
       <div className="toolbar" role="search">
