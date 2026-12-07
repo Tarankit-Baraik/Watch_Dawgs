@@ -2,6 +2,7 @@
 and manage users."""
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from . import feeds
 from .config import load_dotenv
-from .evaluate import DRIFT_CAUSES, matcher_eval, sample_queries, sensitivity
+from .evaluate import CLAIM_FIELDS, CLAIM_LABELS, DRIFT_CAUSES, matcher_eval, sample_queries, score_claims, sensitivity
 from .osv import OsvIndex, match
 from .sbom import EXPOSURES, load_components
 from .scan import build_index, scan_components
@@ -18,7 +19,7 @@ from .scoring import load_policy
 
 
 def _add_asset_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("sbom", help="CycloneDX JSON or CSV inventory")
+    p.add_argument("sbom", help="CycloneDX JSON, SPDX 2.x JSON or CSV inventory")
     p.add_argument("--app", help="asset name (default: SBOM metadata component or file name)")
     p.add_argument("--team", help="owner team")
     p.add_argument("--criticality", type=float, help="asset criticality, 0.5-1.0")
@@ -123,6 +124,14 @@ def _eval_agent(a) -> dict:
     llm = GeminiClient.from_env()
     with _db_session() as session:
         result = agent_eval(session, llm, limit=a.sample)
+    claims = result.pop("claims")
+    if a.claims:
+        Path(a.claims).parent.mkdir(parents=True, exist_ok=True)
+        with open(a.claims, "w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=CLAIM_FIELDS)
+            w.writeheader()
+            w.writerows(claims)
+        print(f"{len(claims)} claims to review: {a.claims} (label each: {', '.join(CLAIM_LABELS)})")
     print(f"{result['findings']} open findings; template report passes structural checks for {result['template_ok']}")
     if result["llm"] is None:
         print(result["llm_note"])
@@ -174,8 +183,23 @@ def _eval_ml(a) -> dict:
     return result
 
 
+def _eval_claims(a) -> dict:
+    if not a.target:
+        raise ValueError("usage: watch-dawgs eval claims <labelled-claims.csv>")
+    with open(a.target, encoding="utf-8-sig", newline="") as f:
+        result = {"sheet": a.target, "by_mode": score_claims(csv.DictReader(f))}
+    for mode, m in result["by_mode"].items():
+        print(
+            f"  {mode:<9} supported {m['supported']}, partial {m['partial']}, unsupported {m['unsupported']}, "
+            f"unlabelled {m['unlabelled']}; support rate {m['support_rate']}"
+        )
+    return result
+
+
 def _eval(a) -> int:
-    if a.what == "ml":
+    if a.what == "claims":
+        result = _eval_claims(a)
+    elif a.what == "ml":
         result = _eval_ml(a)
     elif a.what == "agent":
         result = _eval_agent(a)
@@ -311,11 +335,14 @@ def main(argv=None) -> int:
     sc.add_argument("--policy", help="scoring policy TOML (default: bundled v1)")
     sc.add_argument("--json", dest="json_out", help="write the full report as JSON")
     sc.add_argument("--top", type=int, default=25)
-    ev = sub.add_parser("eval", help="run an evaluation: matcher, sensitivity, retrieval, agent or ml")
-    ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval", "agent", "ml"])
+    ev = sub.add_parser("eval", help="run an evaluation: matcher, sensitivity, retrieval, agent, claims or ml")
+    ev.add_argument("what", choices=["matcher", "sensitivity", "retrieval", "agent", "claims", "ml"])
     ev.add_argument(
-        "target", nargs="?", help="matcher: optional SBOM instead of a random sample; sensitivity: scan JSON"
+        "target",
+        nargs="?",
+        help="matcher: optional SBOM instead of a random sample; sensitivity: scan JSON; claims: labelled sheet",
     )
+    ev.add_argument("--claims", help="agent: write every served claim and its cited text as a CSV review sheet")
     ev.add_argument("--ecosystems", nargs="+", choices=feeds.OSV_ECOSYSTEMS, help="default: all ingested")
     ev.add_argument("--sample", type=int, default=300, help="package versions per ecosystem")
     ev.add_argument("--seed", type=int, default=7)

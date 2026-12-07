@@ -93,7 +93,7 @@ export default function UploadPage() {
             <input type="file" accept=".json,.csv,application/json,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             <Icon name={file ? "file" : "upload"} size={28} />
             <b>{file ? file.name : "Drop a file here or click to browse"}</b>
-            <span className="muted small">{file ? `${(file.size / 1024).toFixed(1)} KB · click to replace` : "CycloneDX JSON or CSV, up to 20 MB"}</span>
+            <span className="muted small">{file ? `${(file.size / 1024).toFixed(1)} KB · click to replace` : "CycloneDX JSON, SPDX JSON or CSV, up to 20 MB"}</span>
           </label>
           <div className="grid-2" style={{ gap: 16 }}>
             <label className="field">

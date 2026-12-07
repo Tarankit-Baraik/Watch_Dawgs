@@ -1,5 +1,7 @@
+import pytest
+
 from conftest import index, rec
-from watch_dawgs.evaluate import matcher_eval, sample_queries, sensitivity
+from watch_dawgs.evaluate import claim_rows, matcher_eval, sample_queries, score_claims, sensitivity
 from watch_dawgs.scoring import load_policy, score
 
 POLICY = load_policy()
@@ -53,3 +55,36 @@ def test_sensitivity_flags_boundary_findings():
     assert (rows[("weights.severity", -0.1)]["changed"], rows[("weights.severity", -0.1)]["down"]) == (1, 1)
     assert rows[("weights.severity", 0.1)]["changed"] == 0
     assert rows[("scope.dev", 0.1)]["changed"] == 0
+
+
+def test_claim_review_sheet_round_trip():
+    pack = {
+        "finding_id": 7,
+        "facts": [{"id": "F1", "text": "Package Maven log4j-core version 2.14.1 is affected."}],
+        "evidence": [{"id": "E1", "text": "JNDI lookups allow remote code execution."}],
+    }
+    report = {
+        "claims": [{"text": "It allows RCE.", "evidence_ids": ["E1", "F1"]}, {"text": "x", "evidence_ids": ["E9"]}]
+    }
+    rows = claim_rows(pack, report, "llm")
+    assert (
+        rows[0]["cited_evidence"].startswith("[E1] JNDI lookups") and "[F1] Package Maven" in rows[0]["cited_evidence"]
+    )
+    assert rows[1]["cited_evidence"] == "[E9] (not in the evidence pack)"
+    rows[0]["label"] = "Supported"
+    rows.append(
+        claim_rows(pack, {"claims": [{"text": "y", "evidence_ids": ["F1"]}]}, "template")[0] | {"label": "partial"}
+    )
+    assert score_claims(rows) == {
+        "llm": {"supported": 1, "partial": 0, "unsupported": 0, "unlabelled": 1, "labelled": 1, "support_rate": 1.0},
+        "template": {
+            "supported": 0,
+            "partial": 1,
+            "unsupported": 0,
+            "unlabelled": 0,
+            "labelled": 1,
+            "support_rate": 0.0,
+        },
+    }
+    with pytest.raises(ValueError, match="label 'maybe'"):
+        score_claims([rows[0] | {"label": "maybe"}])

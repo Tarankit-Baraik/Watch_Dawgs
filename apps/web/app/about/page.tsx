@@ -6,7 +6,8 @@ import { BAND_INFO, BANDS } from "@/lib/api";
 
 const GLOSSARY: [string, string][] = [
   ["SBOM", "Software bill of materials: the list of every package (and version) an application is built from."],
-  ["CycloneDX", "A standard JSON format for SBOMs. Watch_Dawgs reads CycloneDX JSON or a simple CSV."],
+  ["CycloneDX", "A standard JSON format for SBOMs. Watch_Dawgs reads CycloneDX JSON, SPDX 2.x JSON or a simple CSV."],
+  ["SPDX", "Another SBOM standard, exported by GitHub's dependency graph and Syft. Package URLs come from each package's external references; scope is unknown and scored as runtime."],
   ["purl", "Package URL, e.g. pkg:pypi/django@4.2.1. Names a package, its ecosystem and version in one string."],
   ["Ecosystem", "A package registry with its own version rules: PyPI (Python), npm (JavaScript), Maven (Java), Go."],
   ["CVE", "Common Vulnerabilities and Exposures: the global ID for a publicly known vulnerability, e.g. CVE-2021-44228."],
@@ -38,7 +39,7 @@ const FEATURES = [
 const STEP_TEXT: Record<string, React.ReactNode> = {
   "/upload": (
     <>
-      Add an application&apos;s dependency list as CycloneDX 1.4+ JSON (one package URL per component) or CSV (<code>app, owner_team, package, version, ecosystem, scope</code>
+      Add an application&apos;s dependency list as CycloneDX 1.4+ JSON (one package URL per component), SPDX 2.x JSON (package URLs in external references) or CSV (<code>app, owner_team, package, version, ecosystem, scope</code>
       ), with its exposure and business criticality. Those two inputs are why the same package can rank P0 in one application and P3 in another. Re-uploading an
       application reconciles its findings instead of duplicating them.
     </>
@@ -154,7 +155,7 @@ export default function About() {
           <Flow
             label="Scan pipeline"
             steps={[
-              { label: "SBOM", sub: "CycloneDX or CSV" },
+              { label: "SBOM", sub: "CycloneDX, SPDX or CSV" },
               { label: "Parse", sub: "validate every field" },
               { label: "Match", sub: "OSV ranges" },
               { label: "Score", sub: "policy v1" },
