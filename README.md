@@ -8,7 +8,7 @@ The idea behind it is simple. Plain code decides what matches, what ranks first 
 
 ## What it does
 
-1. **Matches** an SBOM (CycloneDX JSON or CSV) against OSV advisories. Versions are compared the way each ecosystem compares them (PEP 440, SemVer/npm, Maven), and aliases such as CVE, GHSA and PYSEC are grouped into one finding.
+1. **Matches** an SBOM (CycloneDX JSON, SPDX 2.x JSON or CSV) against OSV advisories. Versions are compared the way each ecosystem compares them (PEP 440, SemVer/npm, Maven), and aliases such as CVE, GHSA and PYSEC are grouped into one finding.
 2. **Ranks** each finding with a versioned scoring policy: CVSS × EPSS/KEV × asset context. You can see every input and assumption behind a score.
 3. **Plans** the smallest upgrade for each package. The target version is checked again against every advisory until it is clean, and upgrades are ordered by how much risk they remove.
 4. **Tracks** the fix in a ticket workflow with roles. An approval needs a second person, `VERIFIED` needs a new scan that proves the fix, and the audit trail is append-only.
@@ -105,6 +105,12 @@ python -m venv .venv
    ```
 
 6. Open http://localhost:3000.
+
+7. Optional: with the stack running and the user `analyst1` added, run the browser checks. They use your installed Chrome, so nothing extra is downloaded.
+
+   ```powershell
+   npm --prefix apps/web run e2e
+   ```
 
 A few notes:
 

@@ -11,6 +11,12 @@ records are stored in this repository, as test fixtures in tests/fixtures/feeds
 
 - OSV (https://osv.dev): advisory records, under the licence of each source
   database (see https://google.github.io/osv.dev/data/).
+  The fixture tests/fixtures/feeds/osv.zip holds three of these records:
+  GHSA-jfh8-c2jp-5v3q and GHSA-6757-jp84-gxfx from the GitHub Advisory
+  Database (https://github.com/github/advisory-database), and PYSEC-2020-96
+  from the PyPA Advisory Database (https://github.com/pypa/advisory-database),
+  both licensed CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  The records are reproduced unchanged.
 - FIRST EPSS (https://www.first.org/epss): exploit prediction scores.
 - CISA Known Exploited Vulnerabilities catalog
   (https://www.cisa.gov/known-exploited-vulnerabilities-catalog).

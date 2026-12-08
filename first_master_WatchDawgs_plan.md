@@ -626,9 +626,9 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 - [x] purl parsing and name normalization; CycloneDX JSON and CSV input with limits.
 - [x] Matcher with alias-graph grouping and explicit "unevaluated range" counts.
 - [x] `watch-dawgs scan` producing a ranked table and a JSON report with snapshot hashes.
-- [ ] SPDX JSON input.
+- [x] SPDX JSON input (2.x: purls from `externalRefs`, version from `versionInfo`; scope unknown, scored as runtime).
 - [x] Oracle comparison: `watch-dawgs eval matcher` against the OSV.dev `querybatch` API (the service `osv-scanner` uses). It ran on 4,000 seeded, boundary-heavy package versions and the demo SBOM. Precision was 1.000; recall was 1.000 for Maven and 0.985 for PyPI. Every disagreement is classified in `docs/evaluation.md`.
-- [ ] Generate real SBOMs with Syft or cdxgen from public repos at old tags (Java with Log4j/Spring/Struts, Python, Node). These test real-world SBOM parsing; matcher correctness is already covered by the oracle sample.
+- [x] Real SBOMs: 10 public repos in `samples/real_test_samples` (6 from Syft 1.57.2, CycloneDX and SPDX; 4 SPDX from GitHub's dependency graph), pinned by `tests/test_real_samples.py`; scan results in that folder's README.
 - [ ] Ingest npm and Go, then run the oracle eval on them.
 - **Exit:** matcher vs. oracle report committed; every disagreement explained.
 
@@ -666,7 +666,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
 - [x] `watch-dawgs eval retrieval`: two auto-labelled tasks (title → details, CWE name → advisories) across 3 modes and 2 scopes, published in `docs/evaluation.md` §3.
 - [x] Decision from the numbers: **vector + structured pre-filter**. Vector R@10 was 0.837 corpus-wide and 0.933 package-filtered, against 0.233 and 0.857 for full-text. Unweighted hybrid scored below vector (0.777 / 0.917). Postgres `ts_rank_cd` has no IDF, so it is not BM25.
 - [ ] Not built: a cross-encoder rerank (the agent's evidence is pre-filtered, not ranked), NVD descriptions and vendor pages in the corpus, a human-labelled query set, real BM25 via an extension.
-- [ ] Moved to later: KEV, EPSS and NVD tables, and matcher lookups from Postgres instead of the zip.
+- [x] Decided against (7 Dec 2026): KEV, EPSS and NVD tables. Loading them from snapshots costs 0.02 s (KEV) and 1.6 s (EPSS) of a 6.4 s scan; the rest is OSV parsing. If scan latency ever matters, indexed OSV lookups from Postgres are the change worth making.
 - **Exit (met):** ablation published; the configuration is justified by the numbers above.
 
 ### Stage 7 — Investigation agent with grounding
@@ -693,7 +693,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
   - 10 fresh answers, all verified on the first attempt; 18/20 findings served (8 from cache);
   - 2 fell back to the template on 60 s timeouts; no 429 or 503;
   - live red team: 0/6 leaked, 5 of them against live answers.
-- [ ] Human-reviewed sample for semantic support of claims; the verifier checks citations and provenance, not entailment.
+- [ ] Human-reviewed sample for semantic support of claims; the verifier checks citations and provenance, not entailment. Tooling done: `watch-dawgs eval agent --claims out/eval/claims_review.csv` writes every served claim with the full text it cites; label each `supported`, `partial` or `unsupported`, then `watch-dawgs eval claims <sheet>` reports support rates per mode (LLM vs. template). Waiting on the owner's labels.
 - **Exit:**
   - Met: 0 unauthorized actions (there are no tools, and 0/6 injections were served); no key means template mode with the reason.
   - Met on the 29 Nov rerun: published LLM pass rate (10/10 fresh answers verified on the first attempt).
@@ -713,7 +713,7 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
   - an upgrade-plan ticket for spring-beans was created and moved OPEN → TRIAGED → PROPOSED;
   - APPROVED as the analyst was rejected with the role message, then approved by approver1;
   - the finding detail page shows the score breakdown, evidence and template explanation.
-- [ ] Deferred: Playwright (and its ~150 MB browser download). The workflow rules are covered by the API end-to-end tests; the UI is a thin client.
+- [x] Playwright (`apps/web/e2e`, `npm run e2e`): every page renders without console errors, then upload → findings → finding → upgrade plan. Runs on the installed Chrome (no browser download) against the local stack; not in CI.
 - [x] Browser-checked on 5 Dec 2026: the file-upload form, one ticket for several selected findings, team and asset filters, template-only and LLM investigations, earlier investigations from the audit log, a titled ticket, a refused and then accepted disposition, and the audit log page.
 - **Exit (met):** the full workflow runs in the browser on the local stack.
 

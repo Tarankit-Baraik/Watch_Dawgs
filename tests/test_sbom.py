@@ -62,7 +62,7 @@ def test_cyclonedx_nested_scope_dedupe_and_skips(tmp_path):
 
 def test_cyclonedx_rejects_wrong_format_and_oversize(tmp_path):
     p = tmp_path / "x.json"
-    p.write_text(json.dumps({"spdxVersion": "SPDX-2.3"}))
+    p.write_text(json.dumps({"bomFormat": "Other", "spdxVersion": "SPDX-3.0"}))
     with pytest.raises(SbomError, match="CycloneDX"):
         load_components(p)
     p.write_bytes(b" " * (MAX_BYTES + 1))
@@ -104,3 +104,46 @@ def test_csv_rejects_bad_rows(tmp_path, row, msg):
     p.write_text("app,owner_team,package,version,ecosystem,scope\n" + row + "\n")
     with pytest.raises(SbomError, match=msg):
         load_components(p)
+
+
+def _purl(locator):
+    return [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": locator}]
+
+
+def test_spdx_json(tmp_path):
+    """SPDX 2.3 as GitHub's dependency graph and Syft write it: purls in externalRefs, versions in versionInfo."""
+    doc = {
+        "spdxVersion": "SPDX-2.3",
+        "SPDXID": "SPDXRef-DOCUMENT",
+        "name": "com.github.example/shop",
+        "packages": [
+            {
+                "SPDXID": "SPDXRef-root",
+                "name": "shop",
+                "versionInfo": "main",
+                "externalRefs": _purl("pkg:github/example/shop@main"),
+            },
+            {
+                "SPDXID": "SPDXRef-log4j",
+                "name": "log4j-core",
+                "versionInfo": "2.14.1",
+                "externalRefs": _purl("pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"),
+            },
+            {
+                "SPDXID": "SPDXRef-yaml",
+                "name": "pyyaml",
+                "versionInfo": "5.3",
+                "externalRefs": _purl("pkg:pypi/pyyaml"),
+            },
+            {"SPDXID": "SPDXRef-nopurl", "name": "vendored", "versionInfo": "1.0"},
+            "not-a-package",
+        ],
+    }
+    p = tmp_path / "shop.spdx.json"
+    p.write_text(json.dumps(doc))
+    comps, skipped = load_components(p)
+    assert [(c.app, c.ecosystem, c.name, c.version, c.scope) for c in comps] == [
+        ("com.github.example/shop", "Maven", "org.apache.logging.log4j:log4j-core", "2.14.1", None),
+        ("com.github.example/shop", "PyPI", "pyyaml", "5.3", None),  # version from versionInfo when the purl has none
+    ]
+    assert skipped == {"unsupported_ecosystem": 1, "no_purl": 1, "malformed": 1}

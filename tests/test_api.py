@@ -255,6 +255,32 @@ def test_concurrent_tickets_cannot_share_a_finding(api, users, db_url):
     assert outcome == {"code": "already_ticketed"}
 
 
+def test_spdx_upload(api, users):
+    doc = {
+        "spdxVersion": "SPDX-2.3",
+        "name": f"spdx-{uuid.uuid4().hex[:6]}",
+        "packages": [
+            {
+                "name": "log4j-core",
+                "versionInfo": "2.14.1",
+                "externalRefs": [
+                    {
+                        "referenceType": "purl",
+                        "referenceLocator": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1",
+                    }
+                ],
+            }
+        ],
+    }
+    r = api.post(
+        "/api/v1/sboms",
+        content=json.dumps(doc).encode(),
+        headers={"Content-Type": "application/json", "X-Actor": users["analyst"]},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["asset"] == doc["name"] and r.json()["new"] >= 1
+
+
 def test_concurrent_uploads_of_one_app_take_turns(api, users, db_url):
     """Two uploads of a new application at once: the second waits for the first, then reconciles against it."""
     app = f"race-up-{uuid.uuid4().hex[:6]}"

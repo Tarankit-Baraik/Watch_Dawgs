@@ -70,7 +70,7 @@ export default function FindingPage() {
             <span className="stat-value" style={{ fontSize: "2.6rem" }}>
               {f.risk.toFixed(1)}
             </span>
-            <RiskScore risk={f.risk} band={f.band} />
+            <RiskScore risk={f.risk} band={f.band} value={false} />
             <span className="stat-hint">
               {BAND_INFO[f.band].label} · fix within {BAND_INFO[f.band].sla} days
             </span>

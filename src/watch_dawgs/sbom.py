@@ -1,5 +1,5 @@
-"""Reads uploaded inventories (CycloneDX JSON or CSV) and package URLs into Components. Uploads are untrusted,
-so this module enforces size limits and validates every field."""
+"""Reads uploaded inventories (CycloneDX JSON, SPDX 2.x JSON or CSV) and package URLs into Components.
+Uploads are untrusted, so this module enforces size limits and validates every field."""
 
 import csv
 import io
@@ -84,7 +84,7 @@ def load_components(path, *, app=None, owner_team=None, criticality=None, exposu
 
 
 def parse_inventory(data: bytes, filename: str, *, app=None, owner_team=None, criticality=None, exposure=None):
-    """Parse CSV (by .csv name) or CycloneDX JSON bytes into (components, skipped-counts)."""
+    """Parse CSV (by .csv name), CycloneDX JSON or SPDX 2.x JSON bytes into (components, skipped-counts)."""
     if len(data) > MAX_BYTES:
         raise SbomError(f"inventory too large: {len(data)} bytes (limit {MAX_BYTES})")
     _check_asset(criticality, exposure)
@@ -95,31 +95,33 @@ def parse_inventory(data: bytes, filename: str, *, app=None, owner_team=None, cr
     stem = filename.split(".", 1)[0] or "inventory"
     if filename.lower().endswith(".csv"):
         return _from_csv(text, stem, owner_team, criticality, exposure)
-    return _from_cyclonedx(text, stem, app, owner_team, criticality, exposure)
+    return _from_json(text, stem, app, owner_team, criticality, exposure)
 
 
-def _from_cyclonedx(text: str, stem: str, app, owner_team, criticality, exposure):
+def _from_json(text: str, stem: str, app, owner_team, criticality, exposure):
     try:
         doc = json.loads(text)
     except json.JSONDecodeError as e:
         raise SbomError(f"invalid JSON: {e}") from e
-    if not isinstance(doc, dict) or doc.get("bomFormat") != "CycloneDX":
-        raise SbomError("not a CycloneDX JSON document (bomFormat must be 'CycloneDX')")
-    meta_component = (doc.get("metadata") or {}).get("component") or {}
-    app = app or meta_component.get("name") or stem
+    if not isinstance(doc, dict):
+        raise SbomError("not a CycloneDX or SPDX JSON document")
+    if doc.get("bomFormat") == "CycloneDX":
+        app = app or ((doc.get("metadata") or {}).get("component") or {}).get("name") or stem
+        entries = _cyclonedx_entries(doc)
+    elif str(doc.get("spdxVersion", "")).startswith("SPDX-2."):
+        app = app or doc.get("name") or stem
+        entries = _spdx_entries(doc)
+    else:
+        raise SbomError("not a CycloneDX JSON document (bomFormat 'CycloneDX') or an SPDX 2.x JSON document")
 
-    out, skipped, seen, visited = [], Counter(), set(), 0
-    stack = list(reversed(doc.get("components") or []))
-    while stack:
-        c = stack.pop()
-        visited += 1
+    out, skipped, seen = [], Counter(), set()
+    for visited, entry in enumerate(entries, start=1):
         if visited > MAX_COMPONENTS:
             raise SbomError(f"too many components (limit {MAX_COMPONENTS})")
-        if not isinstance(c, dict):
+        if entry is None:
             skipped["malformed"] += 1
             continue
-        stack.extend(reversed(c.get("components") or []))
-        purl = c.get("purl")
+        purl, version, scope = entry
         if not isinstance(purl, str) or not purl:
             skipped["no_purl"] += 1
             continue
@@ -131,18 +133,39 @@ def _from_cyclonedx(text: str, stem: str, app, owner_team, criticality, exposure
         if parsed is None:
             skipped["unsupported_ecosystem"] += 1
             continue
-        eco, name, version = parsed
-        version = version or c.get("version")
+        eco, name, purl_version = parsed
+        version = purl_version or version
         if not isinstance(version, str) or not version:
             skipped["no_version"] += 1
             continue
         if (eco, name, version) in seen:
             continue
         seen.add((eco, name, version))
-        out.append(
-            Component(app, eco, name, version, purl, _CDX_SCOPES.get(c.get("scope")), owner_team, criticality, exposure)
-        )
+        out.append(Component(app, eco, name, version, purl, scope, owner_team, criticality, exposure))
     return out, dict(skipped)
+
+
+def _cyclonedx_entries(doc: dict):
+    """(purl, version, scope) per component, nested components included; None for a malformed entry."""
+    stack = list(reversed(doc.get("components") or []))
+    while stack:
+        c = stack.pop()
+        if not isinstance(c, dict):
+            yield None
+            continue
+        stack.extend(reversed(c.get("components") or []))
+        yield c.get("purl"), c.get("version"), _CDX_SCOPES.get(c.get("scope"))
+
+
+def _spdx_entries(doc: dict):
+    """(purl, version, scope) per SPDX package. SPDX has no scope field, so scope is unknown (scored as runtime)."""
+    for p in doc.get("packages") or []:
+        if not isinstance(p, dict):
+            yield None
+            continue
+        refs = p.get("externalRefs") or []
+        purls = [r.get("referenceLocator") for r in refs if isinstance(r, dict) and r.get("referenceType") == "purl"]
+        yield (purls[0] if purls else None), p.get("versionInfo"), None
 
 
 def _from_csv(text: str, stem: str, owner_team, criticality, exposure):

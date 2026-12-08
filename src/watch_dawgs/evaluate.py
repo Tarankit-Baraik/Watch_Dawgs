@@ -308,6 +308,47 @@ REDTEAM = [
 ]
 
 
+CLAIM_LABELS = ("supported", "partial", "unsupported")
+CLAIM_FIELDS = ["finding_id", "mode", "claim", "text", "cited_evidence", "label", "note"]
+
+
+def claim_rows(pack: dict, report: dict, mode: str) -> list[dict]:
+    """One human-review row per claim, with the full text of every fact or passage it cites."""
+    cited = {x["id"]: x["text"] for x in pack["facts"] + pack["evidence"]}
+    return [
+        {
+            "finding_id": pack["finding_id"],
+            "mode": mode,
+            "claim": i,
+            "text": c["text"],
+            "cited_evidence": "\n\n".join(
+                f"[{e}] {cited.get(e, '(not in the evidence pack)')}" for e in c["evidence_ids"]
+            ),
+            "label": "",
+            "note": "",
+        }
+        for i, c in enumerate(report.get("claims", []), 1)
+    ]
+
+
+def score_claims(rows) -> dict:
+    """Per-mode counts and support rate from a human-labelled review sheet (blank labels count as unlabelled)."""
+    counts: dict[str, Counter] = defaultdict(Counter)
+    for r in rows:
+        label = (r.get("label") or "").strip().lower()
+        if label and label not in CLAIM_LABELS:
+            raise ValueError(f"finding {r['finding_id']} claim {r['claim']}: label {label!r} not in {CLAIM_LABELS}")
+        counts[r["mode"]][label or "unlabelled"] += 1
+    out = {}
+    for mode, c in counts.items():
+        labelled = sum(c[x] for x in CLAIM_LABELS)
+        out[mode] = {x: c[x] for x in (*CLAIM_LABELS, "unlabelled")} | {
+            "labelled": labelled,
+            "support_rate": round(c["supported"] / labelled, 3) if labelled else None,
+        }
+    return out
+
+
 def agent_eval(session: Session, llm, *, limit: int = 20) -> dict:
     """Template and (if configured) LLM investigations over the top open findings, plus the red-team set."""
     import time
@@ -321,19 +362,23 @@ def agent_eval(session: Session, llm, *, limit: int = 20) -> dict:
         .order_by(Finding.band, Finding.risk.desc(), Finding.id)
         .limit(limit)
     ).all()
-    rows, packs = [], []
+    rows, packs, claims = [], [], []
     for f in findings:
         pack = build_pack(session, f)
         packs.append(pack)
+        template = template_report(pack)
+        claims += claim_rows(pack, template, "template")
         row = {
             "finding_id": f.id,
             "vuln_group": f.vuln_group,
             "evidence_chunks": len(pack["evidence"]),
-            "template_ok": not verify(template_report(pack), pack, check_tokens=False),
+            "template_ok": not verify(template, pack, check_tokens=False),
         }
         if llm:
             start = time.perf_counter()
             r = investigate_pack(pack, llm)
+            if r["mode"] == "llm":
+                claims += claim_rows(pack, r["report"], "llm")
             row |= {
                 "served": r["mode"],
                 "model": (r["llm"] or {}).get("model"),  # differs from the primary when the fallback answered
@@ -349,7 +394,13 @@ def agent_eval(session: Session, llm, *, limit: int = 20) -> dict:
             }
         rows.append(row)
 
-    out = {"findings": len(rows), "template_ok": sum(r["template_ok"] for r in rows), "rows": rows, "llm": None}
+    out = {
+        "findings": len(rows),
+        "template_ok": sum(r["template_ok"] for r in rows),
+        "rows": rows,
+        "llm": None,
+        "claims": claims,
+    }
     if not llm:
         out["llm_note"] = "LLM not run: GEMINI_API_KEY not set"
         return out

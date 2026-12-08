@@ -285,7 +285,7 @@ async def upload_sbom(
     criticality: Annotated[float | None, Query(ge=0.5, le=1.0)] = None,
     exposure: Annotated[Literal[EXPOSURES] | None, Query()] = None,
 ) -> ScanResult:
-    """Upload one asset's CycloneDX JSON or CSV inventory; scan it and reconcile its findings."""
+    """Upload one asset's CycloneDX JSON, SPDX 2.x JSON or CSV inventory; scan it and reconcile its findings."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in UPLOAD_TYPES:
         raise WorkflowError(415, "unsupported_media_type", f"send one of {sorted(UPLOAD_TYPES)}")
