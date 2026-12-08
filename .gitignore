@@ -15,3 +15,5 @@ next-env.d.ts
 .env*.local
 test-results/
 playwright-report/
+# launch video screenshots (rebuild with apps/web/video/capture.mjs)
+apps/web/video/shots/
