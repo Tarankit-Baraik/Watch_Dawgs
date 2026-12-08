@@ -196,9 +196,9 @@ function TicketCard({ ticket: t, me, app, onChange }: { ticket: Ticket; me: User
             {t.overdue && <span className="tag danger">Overdue</span>}
             {t.expires_at && <span className="tag warn">Accepted until {t.expires_at.slice(0, 10)}</span>}
           </div>
-          <h3>
+          <h2>
             <span className="muted">#{t.id}</span> {t.title}
-          </h3>
+          </h2>
           <span className="small muted">
             {app ?? `Application ${t.asset_id}`} · raised by {t.author} on {t.created_at.slice(0, 10)} · due {t.due_at.slice(0, 10)} · findings{" "}
             {t.finding_ids.map((id, i) => (

@@ -443,10 +443,10 @@ export function BandBadge({ band, long }: { band: string; long?: boolean }) {
   );
 }
 
-export function RiskScore({ risk, band }: { risk: number; band: string }) {
+export function RiskScore({ risk, band, value = true }: { risk: number; band: string; value?: boolean }) {
   return (
     <span className="risk" title={`Risk ${risk.toFixed(1)} of 100 · band ${band}`}>
-      {risk.toFixed(1)}
+      {value && risk.toFixed(1)}
       <span className="risk-track">
         <span className={`risk-fill fill-${band}`} style={{ width: `${Math.min(100, risk)}%` }} />
       </span>
