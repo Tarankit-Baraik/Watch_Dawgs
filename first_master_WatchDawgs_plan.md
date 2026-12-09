@@ -693,11 +693,11 @@ Stage 8 is also done: a minimal Next.js UI over the API, verified in the browser
   - 10 fresh answers, all verified on the first attempt; 18/20 findings served (8 from cache);
   - 2 fell back to the template on 60 s timeouts; no 429 or 503;
   - live red team: 0/6 leaked, 5 of them against live answers.
-- [ ] Human-reviewed sample for semantic support of claims; the verifier checks citations and provenance, not entailment. Tooling done: `watch-dawgs eval agent --claims out/eval/claims_review.csv` writes every served claim with the full text it cites; label each `supported`, `partial` or `unsupported`, then `watch-dawgs eval claims <sheet>` reports support rates per mode (LLM vs. template). Labelled 10 Dec by other AI models (LLM 0.99, template 1.00; 47 synthetic controls mostly rejected); a human spot-check of a sample is still open.
+- [x] Human-reviewed sample for semantic support of claims; the verifier checks citations and provenance, not entailment. Tooling done: `watch-dawgs eval agent --claims out/eval/claims_review.csv` writes every served claim with the full text it cites; label each `supported`, `partial` or `unsupported`, then `watch-dawgs eval claims <sheet>` reports support rates per mode (LLM vs. template). Labelled 10 Dec by other AI models (LLM 0.99, template 1.00; 47 synthetic controls mostly rejected); the owner spot-checked a sample by hand.
 - **Exit:**
   - Met: 0 unauthorized actions (there are no tools, and 0/6 injections were served); no key means template mode with the reason.
   - Met on the 29 Nov rerun: published LLM pass rate (10/10 fresh answers verified on the first attempt).
-  - LLM vs. template: 0.99 vs. 1.00 on the model-labelled sheet (evaluation §4); a human spot-check is still open.
+  - LLM vs. template: 0.99 vs. 1.00 on the model-labelled sheet (evaluation §4); spot-checked by hand.
 
 ### Stage 8 — Minimal UI
 

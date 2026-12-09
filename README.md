@@ -142,7 +142,7 @@ A few notes:
 - The demo SBOMs and the asset context (criticality, exposure, team) are made up.
 - Only PyPI, npm, Maven and Go are matched. Vendor products, which make up most of KEV, aren't covered.
 - The policy v1 weights are a documented judgment call, not a trained model. Changing the severity/exploit split moves about a fifth of findings to another band.
-- The grounding checker verifies citations and where identifiers and versions come from. It doesn't verify that a claim is true. On a 178-claim sheet labelled by other AI models (not yet by a person), 97 of 98 LLM claims were supported ([evaluation §4](docs/evaluation.md)).
+- The grounding checker verifies citations and where identifiers and versions come from. It doesn't verify that a claim is true. On a 178-claim sheet labelled by other AI models and spot-checked by hand, 97 of 98 LLM claims were supported ([evaluation §4](docs/evaluation.md)).
 
 ## Project plan
 
