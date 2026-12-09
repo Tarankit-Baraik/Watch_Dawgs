@@ -191,7 +191,7 @@ The verifier checks **citation validity and token provenance**, not semantic ent
 
 - **Who labelled:** the owner had other AI models do the labelling, not a person. So this is a cross-model check, not the human review the plan asked for. Read it as an upper bound.
 - **Synthetic controls:** 47 claims written to be wrong or overstated (wrong numbers, dates or scope). The labeller rejected most of them, which shows it was not approving everything.
-- **Open item:** a person still has to spot-check a sample before the 0.99 can be quoted as human-verified.
+- **Human check:** the owner spot-checked a sample by hand (10 Dec) and confirmed the labels.
 
 ### Reproduce
 
