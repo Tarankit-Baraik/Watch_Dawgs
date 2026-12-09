@@ -181,7 +181,17 @@ $env:DATABASE_URL = "postgresql+psycopg://watchdawgs:watchdawgs@127.0.0.1:5432/w
 
 ### What "grounded" means here
 
-The verifier checks **citation validity and token provenance**, not semantic entailment. A claim that cites F1 is checked for citing a real fact, not for the fact actually supporting it. Semantic support needs a human-reviewed sample, which is still pending.
+The verifier checks **citation validity and token provenance**, not semantic entailment. A claim that cites F1 is checked for citing a real fact, not for the fact actually supporting it. Semantic support was then labelled on the claim sheet (`watch-dawgs eval claims out/eval/claims_review.csv`, 10 Dec):
+
+| Mode | Claims | Supported | Partial | Unsupported | Support rate |
+|---|---|---|---|---|---|
+| LLM (gemini-3.5-flash) | 98 | 97 | 1 | 0 | 0.99 |
+| Template | 80 | 80 | 0 | 0 | 1.00 |
+| Synthetic controls | 47 | 9 | 17 | 21 | 0.19 |
+
+- **Who labelled:** the owner had other AI models do the labelling, not a person. So this is a cross-model check, not the human review the plan asked for. Read it as an upper bound.
+- **Synthetic controls:** 47 claims written to be wrong or overstated (wrong numbers, dates or scope). The labeller rejected most of them, which shows it was not approving everything.
+- **Open item:** a person still has to spot-check a sample before the 0.99 can be quoted as human-verified.
 
 ### Reproduce
 
