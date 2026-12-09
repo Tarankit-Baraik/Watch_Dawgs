@@ -1,0 +1,33 @@
+/* Shared look of the Watch_Dawgs films: stage, kinetic type, framed UI shots, grain and vignette. */
+:root { --ink: #030404; --text: #f1f1ee; --dim: #8d9095; --accent: #04d175; --p0: #dc3c3d; --p1: #f18a59; --p2: #fbb315; --p3: #8a94a6; --ai: #b39dff; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #000; overflow: hidden; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); color: var(--text);
+  font-family: Bahnschrift, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+#world { position: absolute; inset: 0; }
+.scene { position: absolute; inset: 0; display: none; }
+.abs { position: absolute; }
+.h { font-size: 88px; font-weight: 600; line-height: 1.04; letter-spacing: -0.015em; }
+.h.md { font-size: 68px; }
+.sub { font-family: "Segoe UI", sans-serif; font-size: 28px; line-height: 1.4; color: var(--dim); }
+.center { left: 0; right: 0; text-align: center; }
+.w { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0 0.02em 0.1em; margin-bottom: -0.1em; }
+.w > span { display: inline-block; }
+.num { font-weight: inherit; font-variant-numeric: tabular-nums; }
+.mono { font-family: "Cascadia Code", "Cascadia Mono", Consolas, monospace; }
+.cam { position: absolute; inset: 0; perspective: 2000px; }
+.shot { position: absolute; overflow: hidden; border-radius: 16px; background: #0a0b0b;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.10), 0 50px 120px rgba(0,0,0,0.75); }
+.shot img { position: absolute; left: 0; top: 0; width: 1920px; max-width: none; transform-origin: 0 0; }
+.shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255,255,255,0.07), transparent 38%); }
+.chip { display: inline-block; padding: 12px 26px; border-radius: 999px; font-size: 30px; font-weight: 500;
+  background: rgba(255,255,255,0.06); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.14); margin-right: 14px; }
+.pill { position: absolute; top: 0; width: 210px; margin-left: -105px; text-align: center; padding: 16px 0; border-radius: 999px;
+  font-size: 28px; font-weight: 500; background: #111314; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.14); color: var(--dim); }
+.tag { display: inline-block; padding: 8px 18px; border-radius: 10px; font-size: 26px; font-weight: 500; }
+#grain { position: absolute; inset: -64px; pointer-events: none; opacity: 0.04; }
+#vignette { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(0,0,0,0.55) 100%); }
+#flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
+#scrub { position: fixed; left: 0; right: 0; bottom: 0; display: none; }
