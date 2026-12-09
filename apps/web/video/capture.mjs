@@ -47,6 +47,14 @@ async function shot(name, full = false) {
       const el = document.querySelector(sel);
       if (el) o[k] = r(el);
     }
+    // click targets for the walkthrough cursor: first control per label, table rows, tickets, stat tiles
+    for (const el of document.querySelectorAll("main button, main a.btn, main a.tag, main select, main .seg button, main .tabs a, main .tabs button")) {
+      const k = "b:" + (el.textContent || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 32);
+      if (!(k in o) && el.getBoundingClientRect().width) o[k] = r(el);
+    }
+    document.querySelectorAll("tbody tr").forEach((el, i) => i < 12 && (o["tr" + i] = r(el)));
+    document.querySelectorAll("li.ticket").forEach((el, i) => i < 6 && (o["tk" + i] = r(el)));
+    document.querySelectorAll(".stats > *").forEach((el, i) => (o["stat" + i] = r(el)));
     o.page = [0, 0, document.documentElement.scrollWidth, document.documentElement.scrollHeight];
     return o;
   });

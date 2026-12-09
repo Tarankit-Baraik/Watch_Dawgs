@@ -1,10 +1,11 @@
-// Renders stage.html frame by frame into a silent 1080p H.264 MP4 (out/video/watch_dawgs_launch_silent.mp4); soundtrack.py adds the music.
-// Usage: node video/render.mjs [fps]            full render, needs ffmpeg on PATH or in FFMPEG
-//        node video/render.mjs stills 1.2,4.6   writes out/video/stills/t1.20.png ... for review
+// Renders a film page (promo.html or walkthrough.html) frame by frame into a silent 1080p H.264 MP4,
+// out/video/<film>_silent.mp4; soundtrack.py adds the music.
+// Usage: node video/render.mjs <promo|walkthrough> [fps]            full render, needs ffmpeg on PATH or in FFMPEG
+//        node video/render.mjs <promo|walkthrough> stills 1.2,4.6   writes out/video/stills/<film>-t1.20.png for review
 import { chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -15,18 +16,22 @@ mkdirSync(path.join(outDir, "stills"), { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", args: ["--force-color-profile=srgb"] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
 page.on("pageerror", (e) => console.error("page error:", e.message));
-await page.goto(pathToFileURL(path.join(here, "stage.html")).href);
+const film = process.argv[2];
+if (!["promo", "walkthrough"].includes(film)) throw new Error("usage: node video/render.mjs <promo|walkthrough> [fps | stills t1,t2]");
+await page.goto(pathToFileURL(path.join(here, `${film}.html`)).href);
 await page.evaluate(() => window.ready);
 const duration = await page.evaluate(() => window.DURATION);
+const cues = await page.evaluate(() => window.CUES ?? null);
+if (cues) writeFileSync(path.join(outDir, `${film}_cues.json`), JSON.stringify(cues));
 
-if (process.argv[2] === "stills") {
-  for (const t of process.argv[3].split(",").map(Number)) {
+if (process.argv[3] === "stills") {
+  for (const t of process.argv[4].split(",").map(Number)) {
     await page.evaluate((x) => window.seek(x), t);
-    await page.screenshot({ path: path.join(outDir, "stills", `t${t.toFixed(2)}.png`) });
+    await page.screenshot({ path: path.join(outDir, "stills", `${film}-t${t.toFixed(2)}.png`) });
   }
 } else {
-  const fps = Number(process.argv[2] ?? 60);
-  const file = path.join(outDir, "watch_dawgs_launch_silent.mp4");
+  const fps = Number(process.argv[3] ?? 60);
+  const file = path.join(outDir, `${film}_silent.mp4`);
   const ff = spawn(process.env.FFMPEG ?? "ffmpeg", [
     "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "mjpeg", "-i", "-",
     "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
