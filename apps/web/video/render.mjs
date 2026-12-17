@@ -33,16 +33,16 @@ if (process.argv[3] === "stills") {
   const fps = Number(process.argv[3] ?? 60);
   const file = path.join(outDir, `${film}_silent.mp4`);
   const ff = spawn(process.env.FFMPEG ?? "ffmpeg", [
-    "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "mjpeg", "-i", "-",
+    "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
     "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-    "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high",
+    "-c:v", "libx264", "-preset", "slow", "-crf", "14", "-profile:v", "high",
     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", file,
   ], { stdio: ["pipe", "inherit", "inherit"] });
   const frames = Math.round(duration * fps);
   const start = Date.now();
   for (let i = 0; i < frames; i++) {
     await page.evaluate((x) => window.seek(x), i / fps);
-    const jpg = await page.screenshot({ type: "jpeg", quality: 98 });
+    const jpg = await page.screenshot({ type: "png" }); // lossless frames keep small UI text sharp
     if (!ff.stdin.write(jpg)) await once(ff.stdin, "drain");
     if (i % 120 === 0) console.log(`frame ${i}/${frames} (${((Date.now() - start) / 1000).toFixed(0)} s)`);
   }

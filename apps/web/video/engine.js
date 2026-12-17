@@ -26,7 +26,7 @@ function split(el) {
   }).join(" ");
   el._w = [...el.querySelectorAll(".w > span")];
 }
-function words(el, t, tin, tout = 99, st = 0.05) {
+function words(el, t, tin, tout = Infinity, st = 0.05) {
   const n = el._w.length;
   el.style.visibility = t < tin || t > tout + n * st * 0.5 + 0.4 ? "hidden" : "visible";
   el._w.forEach((s, i) => {

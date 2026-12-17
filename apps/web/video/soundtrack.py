@@ -249,12 +249,12 @@ DROPS = [(18, 1.3), (30, 0.8), (42, 0.9), (52, 0.8), (78, 1.4), (90, 0.9), (100,
 
 def walkthrough():
     cues = json.loads((S.OUT / "walkthrough_cues.json").read_text())
-    S.start(118)
+    S.start(118, slow=1 / 1.18)  # 1.18 = SPEED in walkthrough.html: 118 s of score in 100 s
 
     # cold open: a low drone and a dark pad under the typing
-    dt = T(8.0)
+    dt = T(8.0 * S.SLOW)
     drone = np.sin(2 * np.pi * 55 * dt) + 0.3 * filt(saw(110, dt), "low", 260)
-    place("music", drone * np.minimum(1, dt / 3.0) * np.minimum(1, (8.0 - dt) / 0.05), 0.0, 0.2)
+    place("music", drone * np.minimum(1, dt / 3.0) * np.minimum(1, (8.0 * S.SLOW - dt) / 0.05), 0.0, 0.2)
     place("music", pad(AM[1], 7.8, cutoff=520, attack=3.0), 0.0, 0.55)
     for at, space in cues["type"]:
         place("fx", key_thock() * (0.7 if space else 1.0), at, 0.42, pan=rng.uniform(-0.25, 0.25), rev=0.06)

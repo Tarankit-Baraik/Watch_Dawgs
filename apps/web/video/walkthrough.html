@@ -77,7 +77,8 @@
 
 <script src="engine.js"></script>
 <script>
-const DUR = 118;
+const SPEED = 1.18; // the 118 s page timeline plays in 100 s; keep 1/SPEED equal to the slow factor in soundtrack.py
+const DUR = 118 / SPEED;
 const PANEL = { A: [690, 205, 1150, 647], B: [210, 96, 1500, 844] };
 const ARROW = '<svg class="cursor" viewBox="0 0 26 36"><path d="M2 2 L2 29 L9 22.5 L13.6 33 L18.2 31 L13.7 20.8 L23 20.8 Z" fill="#fff" stroke="#0a0b0b" stroke-width="2" stroke-linejoin="round"/></svg>';
 
@@ -194,9 +195,7 @@ function chapter(c) {
       : kind === "y" ? [`translateY(${(1 - qIn) * 1100}px)`, `translateY(${-qOut * 1100}px)`]
       : kind === "zoom" ? [`scale(${mix(1.25, 1, qIn)})`, `scale(${mix(1, 0.6, qOut)})`] : ["", ""];
     const [enterT] = move(c.enter, inQ, 0, 1500), [, exitT] = move(c.exit, 1, outQ, 1500);
-    const drift = Math.sin(t * 0.7) * 1.2;
-    const base = (c.layout ?? "A") === "A" ? `rotateY(${-11 + drift}deg) rotateX(7deg)` : `rotateX(${3 + drift * 0.5}deg)`;
-    css(disp, { transform: `${enterT} ${exitT} translateY(${Math.sin(t * 0.9) * 4}px) ${base}`,
+    css(disp, { transform: `${enterT} ${exitT} `, // kept flat: no tilt or drift, so the UI stays pixel-sharp
       opacity: c.enter === "zoom" ? inQ : 1 });
     if (c.exit === "zoom") disp.style.opacity = 1 - outQ;
     css(col, { transform: `${enterT} ${exitT}`, opacity: c.exit === "zoom" ? 1 - outQ : 1 });
@@ -329,7 +328,7 @@ function outro(t) {
   }
   const pull = p(t, 112, 114, E.out3);
   css(wall, { transform: `translateZ(${mix(900, 0, pull)}px) rotateX(${mix(46, 34, pull)}deg) rotateZ(${mix(-30, -20, p(t, 112, 118))}deg) translateY(${mix(-120, 40, pull)}px)`, opacity: p(t, 112, 112.3) });
-  show($("#oShade"), 0.86 * p(t, 113.8, 114.4));
+  show($("#oShade"), p(t, 113.8, 114.4)); // fully hide the wall so the end card has no ghost behind it
   const lq = p(t, 114, 114.5, E.expo);
   css($("#oLogo"), { opacity: lq, transform: `scale(${mix(1.3, 1, lq)})` });
   [...$("#oWord").children].forEach((s, i) => {
@@ -361,7 +360,8 @@ film({
   duration: DUR,
   scenes: SCENES,
   whips: WHIPS,
-  after: (t) => { $("#stage").style.opacity = String(p(t, 0, 0.3) * (1 - p(t, 117.4, 118, E.in3))); },
+  warp: (m) => m * SPEED,
+  after: (t) => { $("#stage").style.opacity = String(p(t, 0, 0.3)); }, // ends on a clean, held end card
 });
 </script>
 </body>
