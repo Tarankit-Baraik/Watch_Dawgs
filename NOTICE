@@ -17,11 +17,26 @@ records are stored in this repository, as test fixtures in tests/fixtures/feeds
   from the PyPA Advisory Database (https://github.com/pypa/advisory-database),
   both licensed CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
   The records are reproduced unchanged.
-- FIRST EPSS (https://www.first.org/epss): exploit prediction scores.
+- EPSS: scores provided by FIRST (https://www.first.org/epss).
+  The fixture epss.csv.gz holds a short excerpt.
 - CISA Known Exploited Vulnerabilities catalog
-  (https://www.cisa.gov/known-exploited-vulnerabilities-catalog).
+  (https://www.cisa.gov/known-exploited-vulnerabilities-catalog), CC0 1.0.
+  The fixture kev.json holds two entries, with the count set to match.
 - NVD (https://nvd.nist.gov): This product uses the NVD API but is not
   endorsed or certified by the NVD.
+  The fixture nvd-CVE-2022-22965.json holds one API response.
+
+Third-party test data
+---------------------
+The Maven version-ordering cases in tests/test_versions.py come from
+ComparableVersionTest in Apache Maven (https://maven.apache.org), licensed
+under the Apache License, Version 2.0. src/watch_dawgs/versions.py follows the
+ordering rules of Maven's ComparableVersion.
+
+  Apache Maven
+  Copyright The Apache Software Foundation
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
 
 Model
 -----
