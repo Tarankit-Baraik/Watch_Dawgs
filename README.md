@@ -142,7 +142,7 @@ flowchart LR
 | **Service** | <img src="https://cdn.simpleicons.org/fastapi/0a9f5c" width="20" align="absmiddle" alt="">&nbsp;FastAPI | API, ticket workflow and roles |
 | **Data** | <img src="https://cdn.simpleicons.org/postgresql/0a9f5c" width="20" align="absmiddle" alt="">&nbsp;Postgres | Findings, the search index (pgvector) and an append-only audit log enforced by triggers |
 | **Search** | <img src="https://cdn.simpleicons.org/onnx/0a9f5c" width="20" align="absmiddle" alt="">&nbsp;ONNX | Local `all-MiniLM-L6-v2` embeddings of 21,439 advisories |
-| **Web** | <img src="https://cdn.simpleicons.org/nextdotjs/0a9f5c" width="20" align="absmiddle" alt="">&nbsp;Next.js<br><img src="https://cdn.simpleicons.org/typescript/0a9f5c" width="20" align="absmiddle" alt="">&nbsp;TypeScript | Dark and light web app |
+| **Web** | <img src="https://cdn.simpleicons.org/nextdotjs/0a9f5c" width="20" align="absmiddle" alt="">&nbsp;Next.js | Web app in TypeScript, dark and light |
 | **Optional LLM** | <img src="https://cdn.simpleicons.org/googlegemini/0a9f5c" width="20" align="absmiddle" alt="">&nbsp;Gemini | Explains one finding from fixed evidence. If the answer fails the checks, a template report is shown |
 
 ## Run it
