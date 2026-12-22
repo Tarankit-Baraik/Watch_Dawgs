@@ -6,7 +6,6 @@
 
 **Fix the vulnerable dependencies that matter first.**<br>Give it your software inventory (SBOM). It finds the known vulnerabilities, ranks them by real-world risk, plans the upgrades and proves each fix with a new scan.
 
-[![CI](https://github.com/Tarankit-Baraik/Watch_Dawgs/actions/workflows/ci.yml/badge.svg)](https://github.com/Tarankit-Baraik/Watch_Dawgs/actions/workflows/ci.yml) ![Python 3.12+](https://img.shields.io/badge/python-3.12+-078048?labelColor=242424) ![PyPI, npm, Maven and Go](https://img.shields.io/badge/packages-PyPI,_npm,_Maven,_Go-078048?labelColor=242424) ![LLM key optional](https://img.shields.io/badge/LLM_key-optional-078048?labelColor=242424) [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-078048?labelColor=242424)](LICENSE)
 
 [Watch](#watch) • [Features](#what-it-does) • [Screens](#screens) • [Results](#results) • [Run it](#run-it) • [Docs](#docs)
 
@@ -19,11 +18,13 @@
 
 ## Watch
 
-**Promo**, 36 s with sound
+**Promo**
 
 https://github.com/user-attachments/assets/e3145895-3e73-466f-8c42-c6008ac52dc4
 
-**Walkthrough**, 1 min 40 s: 0:15 Overview • 0:25 Upload • 0:36 Findings • 0:44 Score • 0:56 AI explanation • 1:06 Upgrade plan • 1:16 Tickets • 1:25 Audit log • 1:30 Methodology
+**Walkthrough**
+
+Timeline: 0:15 Overview • 0:25 Upload • 0:36 Findings • 0:44 Score • 0:56 AI explanation • 1:06 Upgrade plan • 1:16 Tickets • 1:25 Audit log • 1:30 Methodology
 
 https://github.com/user-attachments/assets/074136e8-dcbe-483c-a68a-218952b70645
 
